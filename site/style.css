@@ -1,0 +1,32 @@
+:root { --bg: #08090b; --card: #14161a; --line: #2a2d33; --text: #fbf8f2; --muted: #b6bcc2; --accent: #ffd60a; --coral: #f47a67; }
+@media (prefers-color-scheme: light) { :root { --bg: #f6f4ef; --card: #ffffff; --line: #dcd8cf; --text: #16181a; --muted: #4e555c; --accent: #8a6d00; --coral: #c2412f; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+a { color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, .button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.wrap { max-width: 46rem; margin: 0 auto; padding: 0 1.1rem; }
+header.site { padding: 1.1rem 0; border-bottom: 1px solid var(--line); }
+header.site .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.brand { display: inline-flex; align-items: center; gap: .6rem; color: var(--text); text-decoration: none; font-weight: 800; font-size: 1.15rem; }
+.brand img { width: 36px; height: 36px; border-radius: 9px; }
+nav.top a { margin-left: 1.1rem; font-weight: 600; text-decoration: none; }
+nav.top a:hover { text-decoration: underline; }
+.hero { padding: 3rem 0 2rem; }
+.hero img.app { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+h1 { margin: 1rem 0 .5rem; font-size: clamp(1.9rem, 6vw, 2.7rem); line-height: 1.15; letter-spacing: -.01em; }
+h2 { margin: 2.2rem 0 .6rem; font-size: 1.35rem; }
+p.lead { margin: 0 0 1.4rem; color: var(--muted); font-size: 1.15rem; }
+.button { display: inline-block; padding: .8rem 1.3rem; border-radius: 999px; background: var(--accent); color: #151515; font-weight: 800; text-decoration: none; }
+.button.quiet { background: transparent; color: var(--text); box-shadow: inset 0 0 0 2px var(--line); }
+.actions { display: flex; gap: .8rem; flex-wrap: wrap; }
+.grid { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); margin: 1rem 0; }
+.card { padding: 1rem 1.1rem; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+.card h3 { margin: 0 0 .25rem; font-size: 1.05rem; }
+.card p { margin: 0; color: var(--muted); font-size: .98rem; }
+.note { padding: 1rem 1.1rem; border-radius: 14px; background: var(--card); box-shadow: inset 4px 0 0 var(--coral), inset 0 0 0 1px var(--line); }
+ol, ul { padding-left: 1.3rem; }
+li { margin: .35rem 0; }
+code.mail { padding: .1rem .4rem; border-radius: 6px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-size: .95em; }
+footer.site { margin-top: 3rem; padding: 1.4rem 0 2.2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .92rem; }
+footer.site a { margin-right: 1rem; }
