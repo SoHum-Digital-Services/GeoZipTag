@@ -1458,3 +1458,6 @@ dialog .sec-chip.editing input:focus { outline: none; }
 #singlePanel[hidden], #groupLog[hidden] { display: none; }
 
 .wheel-sheet .wheel-heads { margin: .35rem 0 .15rem; }
+
+.group-actions { display: flex; gap: 1rem; }
+.group-actions [hidden] { display: none; }

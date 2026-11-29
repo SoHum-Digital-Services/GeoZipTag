@@ -2860,6 +2860,7 @@ function renderGroupPanel() {
   $('groupList').replaceChildren(...(rows.length ? rows : [el('p', 'group-empty', 'Nobody here yet.')]))
   $('groupCount').textContent = `${groupIds.length} selected (most ${GROUP_MAX})`
   $('groupAll').hidden = !shown.length
+  $('groupClear').hidden = !groupIds.length
 }
 // What a person's next photo would be: their own Log in or Log out (the choice made below applies to the picked person only).
 const nextActionOf = (id) => preferences.template === 'weekoff' ? 'weekoff' : id === selectedEmployeeId && logOverride ? logOverride : suggestedLog(id)
@@ -2912,6 +2913,7 @@ function toggleGroupPerson(id) {
   else groupIds.push(id)
   haptic(); groupChanged()
 }
+$('groupClear').addEventListener('click', () => { groupIds = []; haptic(); groupChanged() })
 $('groupAll').addEventListener('click', () => {
   for (const entry of wheelList().filter(entry => entry.kind === 'emp')) if (!groupIds.includes(entry.id) && groupIds.length < GROUP_MAX) groupIds.push(entry.id)
   groupChanged()
