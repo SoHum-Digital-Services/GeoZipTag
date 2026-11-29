@@ -3547,9 +3547,10 @@ const viewRegister = () => register.filter(row => inSection(hubSection, rowSecti
 function renderSectionChips() {
   const box = $('hubSections'), show = hubPage === 'employees' || hubPage === 'register'
   box.hidden = !show
+  $('attendanceHub').classList.toggle('has-rail', show)
   if (!show) return
   box.replaceChildren()
-  const scroller = el('div', 'sec-scroll')
+  const scroller = box   // the strip along the edge: the small edit button first, then one vertical tab per section
   const count = (key) => hubPage === 'employees' ? allEmployees().filter(entry => inSection(key, sectionOf(entry))).length : register.filter(row => inSection(key, rowSection(row))).length
   const add = (key, label) => {
     const button = el('button', 'sec-chip'); button.type = 'button'; button.setAttribute('aria-pressed', String(hubSection === key))
@@ -3558,12 +3559,13 @@ function renderSectionChips() {
     scroller.append(button)
   }
   if (hubSection !== 'all' && hubSection !== 'none' && !sections.some(item => item.id === hubSection)) hubSection = 'all'
+  const manage = el('button', 'sec-manage'); manage.type = 'button'; manage.setAttribute('aria-label', 'Edit sections'); manage.append(empIcon('edit'))
+  manage.addEventListener('click', openSectionsEdit)
+  box.append(manage)
   add('all', 'All')
   for (const item of sections) add(item.id, item.name)
   if (count('none')) add('none', 'Unassigned')
-  const manage = el('button', 'sec-manage'); manage.type = 'button'; manage.setAttribute('aria-label', 'Edit sections'); manage.append(empIcon('edit'), document.createTextNode('Sections'))
-  manage.addEventListener('click', openSectionsEdit)
-  box.append(scroller, manage)
+
 }
 function refreshHub() { if (hubPage === 'register') renderRegister(); renderHub() }
 // Edit mode on the Employees page: pick several people, then move them to a section or delete them.
