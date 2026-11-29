@@ -2032,6 +2032,7 @@ function showReview() {
   updateSharePreference()
   $('share').onclick = () => sharePhoto(lastPhoto)
   $('review').hidden = false
+  updateSendTeamRow(); if (!$('sendBar').hidden) showSendBar()
   $('deletePhoto').hidden = false
   if (adHost) { $('adSlot').hidden = false; requestAnimationFrame(() => { syncBottomBar(); requestAnimationFrame(syncAd) }) }
   message('')
@@ -2316,6 +2317,7 @@ function hideReview() {
   $('start').hidden = !!stream
   message('')
   renderLiveStamp()
+  if (preferences.teamSend === 'ask' && heldCount()) showSendBar()   // back on the camera: the question returns if entries are still held
 }
 
 // Leaving the photo view: back to the live camera.
@@ -4255,15 +4257,15 @@ setTimeout(syncTeam, 4000)
 
 // Entries held back until the user decides: "Send" in the bar after a photo, "Send now" on the Team page, or automatic mode.
 const heldCount = () => teamQueue.filter(entry => entry.held).length
-function releaseHeld() {
+function releaseHeld(file) {   // all held entries, or only those of one photo
   let released = 0
-  for (const entry of teamQueue) if (entry.held) { delete entry.held; released++ }
+  for (const entry of teamQueue) if (entry.held && (!file || entry.file === file)) { delete entry.held; released++ }
   if (released) saveQueue()
   return released
 }
 function showSendBar() {
   const held = heldCount()
-  if (!team || !held) { toastHide($('sendBar')); return }
+  if (!team || !held || !$('review').hidden) { toastHide($('sendBar')); return }   // with the photo view open, its checkbox is the control
   $('sendText').textContent = `Send ${held} entr${held === 1 ? 'y' : 'ies'} to ${team.name}?`
   toastShow($('sendBar'))
   // On the camera screen the question sits just above the stamp card, so it never covers it.
@@ -4271,6 +4273,26 @@ function showSendBar() {
   if (!document.querySelector('dialog[open]') && preferences.position !== 'top' && !zone.hidden) bar.style.bottom = `${Math.max(8, window.innerHeight - zone.getBoundingClientRect().top + 8)}px`
   else bar.style.bottom = ''
 }
+// On the photo view: "Send to <team>" for this photo's entries. Ticking it is the decision; it does not depend on Share.
+function updateSendTeamRow() {
+  const row = $('sendTeamRow'), file = lastPhoto?.name
+  const mine = team && file && lastPhoto?.kind !== 'video' ? teamQueue.filter(item => item.file === file) : []
+  const held = mine.filter(item => item.held)
+  const sentBefore = !!lastPhoto?.teamSent
+  row.hidden = !team || (!held.length && !sentBefore)
+  if (row.hidden) return
+  const n = held.length || lastPhoto.teamCount || 1
+  $('sendTeamCheck').checked = !held.length
+  $('sendTeamCheck').disabled = !held.length
+  $('sendTeamText').textContent = held.length ? (n > 1 ? `Send ${n} entries to ${team.name}` : `Send to ${team.name}`)
+    : mine.length ? (navigator.onLine === false ? `Will send to ${team.name} when online` : `Sending to ${team.name}…`) : `Sent to ${team.name} ✓`
+}
+$('sendTeamCheck').addEventListener('change', () => {
+  if (!$('sendTeamCheck').checked || !lastPhoto) { updateSendTeamRow(); return }
+  const released = releaseHeld(lastPhoto.name)
+  if (released) { lastPhoto.teamSent = true; lastPhoto.teamCount = released; lastSyncError = undefined; syncTeam(); haptic() }
+  updateTeamSummary(); updateSendTeamRow()
+})
 $('sendYes').addEventListener('click', () => {
   toastHide($('sendBar'))
   const released = releaseHeld()
@@ -4282,6 +4304,7 @@ $('sendYes').addEventListener('click', () => {
 $('sendNotNow').addEventListener('click', () => { toastHide($('sendBar')); message('Not sent. They wait on this phone until you send them from the Team page.', 4000) })
 function updateTeamSummary() {
   const held = heldCount()
+  updateSendTeamRow()
   $('teamSummary').textContent = team ? `${team.name} · ${held ? `${held} waiting for you to send` : teamQueue.length ? `${teamQueue.length} waiting to send` : 'all sent'}` : 'Send attendance to your team online'
   if (!$('sendBar').hidden) showSendBar()   // keeps the question in step (an Undo may have removed the entries)
   if (!$('attendanceHub').open || hubPage !== 'team') return
