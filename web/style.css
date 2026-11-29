@@ -1461,3 +1461,14 @@ dialog .sec-chip.editing input:focus { outline: none; }
 
 .group-actions { display: flex; gap: 1rem; }
 .group-actions [hidden] { display: none; }
+
+/* ---- "Send to the team?" bar after an attendance photo ---- */
+.send-bar[popover] { bottom: calc(var(--bottom-bar, 200px) + 3.6rem); }
+.send-bar[popover].over-hub { bottom: calc(env(safe-area-inset-bottom) + 9.6rem); }
+.send-bar button.quiet { background: rgba(255, 255, 255, .12); color: #fff; font-weight: 700; }
+
+.send-bar span { white-space: normal; text-overflow: clip; line-height: 1.2; }
+.send-bar button { white-space: nowrap; }
+
+.send-bar[popover] { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem .6rem; width: min(22rem, calc(100% - 1.5rem)); padding: .7rem .8rem; border-radius: 18px; }
+.send-bar span { flex: 1 0 100%; text-align: left; font-weight: 600; }
