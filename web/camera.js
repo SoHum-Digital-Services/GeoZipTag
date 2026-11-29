@@ -53,7 +53,7 @@ try {
   preferences.keepOriginal = saved.keepOriginal === true
   preferences.preferShare = saved.preferShare === true
   if (['16:9', '4:3', '1:1'].includes(saved.aspect)) preferences.aspect = saved.aspect
-  if (saved.quality === 'standard') preferences.quality = 'standard'
+  if (saved.quality === 'standard' || saved.quality === 'full') preferences.quality = saved.quality
   if (saved.tapAction === 'capture') preferences.tapAction = 'capture'
   preferences.volumeShutter = saved.volumeShutter !== false
   preferences.shareAfter = saved.shareAfter === true
@@ -2507,7 +2507,8 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     // Camera photos are cut to the chosen photo shape (the centre, as the live view shows it).
     const crop = live ? cropToShape(sourceWidth, sourceHeight) : { x: 0, y: 0, width: sourceWidth, height: sourceHeight }
     // Standard quality: at most 2560 pixels on the long side (about 1 MB), for quick sharing.
-    const fit = preferences.quality === 'standard' ? Math.min(1, 2560 / Math.max(crop.width, crop.height)) : 1
+    let fit = preferences.quality === 'standard' ? Math.min(1, 2560 / Math.max(crop.width, crop.height)) : 1
+    fit = Math.min(fit, speedFit(crop.width * crop.height))   // a slow phone gets a smaller picture, so stamping stays quick
     canvas = document.createElement('canvas')
     canvas.width = Math.round(crop.width * fit)
     canvas.height = Math.round(crop.height * fit)
@@ -2528,7 +2529,7 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     drawStamp(canvas, { snapshot, date, picked, address, map, attendance })
     mark('stamp')
     if (live && preferences.reviewAfter) showEarlyPreview(canvas)
-    const jpeg = await exportJpeg(canvas)
+    const jpeg = await exportTimed(canvas)
     if (!jpeg) throw new Error('Export unavailable')
     mark('encode')
     const name = `GeoZipTag-${date.toISOString().replace(/[:.]/g, '-')}.jpg`
@@ -4771,6 +4772,37 @@ async function sharePhoto(entry, automatic = false) {
   }
 }
 
+// How fast this phone makes JPEGs: milliseconds per megapixel, the median of the last few photos (one slow moment is ignored).
+// Some phones need about a second per megapixel, which makes a 12 MP photo take 13 s. The next photos are then fitted to
+// about ENCODE_TARGET_MS, never below 1.5 MP. "Full size" in Settings turns this off.
+const ENCODE_TARGET_MS = 2500, ENCODE_MIN_PIXELS = 1.5e6, encodeKey = 'geoziptagEncodeSpeed'
+let encodeSamples = loadJson(encodeKey, [])
+if (!Array.isArray(encodeSamples)) encodeSamples = []
+const encodeMsPerMP = () => {
+  const list = encodeSamples.filter(Number.isFinite).sort((a, b) => a - b)
+  return list.length ? Math.max(1, list[Math.floor(list.length / 2)]) : 0
+}
+function speedFit(pixels) {
+  const speed = encodeMsPerMP()
+  if (!speed || preferences.quality === 'full' || !pixels) return 1
+  return Math.min(1, Math.sqrt(Math.max(ENCODE_MIN_PIXELS, ENCODE_TARGET_MS / speed * 1e6) / pixels))
+}
+async function exportTimed(canvas) {
+  const started = performance.now()
+  const blob = await exportJpeg(canvas)
+  const megapixels = canvas.width * canvas.height / 1e6
+  if (blob && megapixels >= 0.5) {
+    encodeSamples = [...encodeSamples, (performance.now() - started) / megapixels].slice(-5)
+    try { localStorage.setItem(encodeKey, JSON.stringify(encodeSamples)) } catch {}
+    updateQualityHint()
+  }
+  return blob
+}
+function updateQualityHint() {
+  const speed = encodeMsPerMP(), limit = speed && preferences.quality !== 'full' ? Math.max(ENCODE_MIN_PIXELS, ENCODE_TARGET_MS / speed * 1e6) / 1e6 : 0
+  $('qualityHint').textContent = limit && limit < 12 ? `This phone is slow at saving big pictures, so photos are fitted to about ${limit.toFixed(1)} megapixels (stamping in about ${Math.round(ENCODE_TARGET_MS / 1000 * 10) / 10} s). Choose Full size to turn this off.` : ''
+  $('qualityHint').hidden = !$('qualityHint').textContent
+}
 function exportJpeg(canvas) {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', preferences.quality === 'standard' ? 0.85 : 0.94))
 }
@@ -5007,6 +5039,7 @@ $('keepOriginal').checked = preferences.keepOriginal
 $('preferShare').checked = preferences.preferShare
 $('photoShape').value = preferences.aspect
 $('photoQuality').value = preferences.quality
+updateQualityHint()
 $('tapAction').value = preferences.tapAction
 $('volumeShutter').checked = preferences.volumeShutter
 $('shareAfter').checked = preferences.shareAfter
@@ -5019,6 +5052,7 @@ $('settings').addEventListener('change', () => {
   preferences.preferShare = $('preferShare').checked
   preferences.aspect = $('photoShape').value
   preferences.quality = $('photoQuality').value
+  updateQualityHint()
   preferences.tapAction = $('tapAction').value
   preferences.volumeShutter = $('volumeShutter').checked
   preferences.shareAfter = $('shareAfter').checked

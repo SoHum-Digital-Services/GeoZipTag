@@ -15,5 +15,8 @@ for s in "${suites[@]}"; do
   p=$(echo "$out" | grep -c '^PASS'); f=$(echo "$out" | grep -c 'FAIL'); echo "$s: pass=$p fail=$f"
   [ "$f" -gt 0 ] && { fail=1; echo "$out" | grep FAIL | head -5; }
 done
+for mode in fast slow; do
+  out="$(cd "$here" && timeout 280 node slowenc.js "$work" $mode 2>&1)"; f=$(echo "$out" | grep -c FAIL); echo "slowenc $mode: fail=$f"; [ "$f" -gt 0 ] && fail=1
+done
 for w in 375 390 430; do f=$(cd "$here" && timeout 200 node sheetwide.js "$work" $w 2>&1 | grep -c FAIL); echo "width $w: $f fails"; [ "$f" -gt 0 ] && fail=1; done
 pkill -f "http.server 8783" 2>/dev/null; exit $fail

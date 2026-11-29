@@ -1478,3 +1478,6 @@ dialog .sec-chip.editing input:focus { outline: none; }
 .review > .send-team-row[hidden] { display: none; }
 .send-team-row input { width: 22px; height: 22px; margin: 0; accent-color: #ffd60a; }
 .send-team-row input:disabled + span { color: var(--text-2); }
+
+.quality-hint { margin: 0; padding: .1rem 1rem .8rem 3.6rem; color: var(--text-2); font-size: .85rem; line-height: 1.4; }
+.quality-hint[hidden] { display: none; }
