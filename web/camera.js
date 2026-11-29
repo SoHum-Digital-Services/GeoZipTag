@@ -2795,7 +2795,7 @@ const inWheelSection = (entry) => {
 }
 function wheelList() {
   const all = allEmployees(), query = wheelFilter.trim().toLowerCase()
-  const entries = [{ kind: 'none', id: '', name: '' }]
+  const entries = []
   const groups = new Map()
   for (const entry of all) {
     const key = splitId(entry.id).prefix
@@ -2814,7 +2814,7 @@ function wheelList() {
   if (!query && wheelSec !== 'all' && !entries.some(entry => entry.kind === 'emp')) {   // nobody here: say so, and offer to add someone (continuing the latest ID series)
     const lastId = [...all].reverse().find(entry => splitId(entry.id).digits)?.id
     const prefix = lastId ? splitId(lastId).prefix : ''
-    return [entries[0], { kind: 'add', id: '', name: '', prefix, next: lastId ? nextId(prefix, new Set(all.map(entry => entry.id))) : '', label: 'Add employee' }]
+    return [{ kind: 'add', id: '', name: '', prefix, next: lastId ? nextId(prefix, new Set(all.map(entry => entry.id))) : '', label: 'Add employee' }]
   }
   return entries
 }
@@ -2906,6 +2906,10 @@ function prepareEmployeePicker(keepPlace = false) {
   if (!keepPlace && selectedEmployeeId && wheelSec !== 'all' && !inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) { wheelSec = 'all'; wheelSub = ''; saveWheelSec() }   // opening on someone outside the remembered filter shows everyone
   renderWheelSections()
   wheelEntries = wheelList()
+  if (!groupOn() && !selectedEmployeeId) {   // there is no "No ID" row any more: opening on nobody selects the first person
+    const first = wheelEntries.find(entry => entry.kind === 'emp')
+    if (first) { selectedEmployeeId = first.id; logOverride = undefined; setTimeout(() => { updateEmployeeSummary(); showLogChoice(); renderLiveStamp() }) }
+  }
   const [idWheel, nameWheel, actionWheel] = wheelIds()
   const click = (wheel, index) => item => item.addEventListener('click', () => wheel.scrollTo({ top: index * wheelItem, behavior: 'smooth' }))
   const addNext = (entry) => openEmpEdit(undefined, { prefill: entry.next, section: wheelSec !== 'all' && wheelSec !== 'none' ? wheelSec : '', sub: wheelSub && wheelSub !== 'none' ? wheelSub : '' })   // the editor opens with the next ID; the check mark adds it
