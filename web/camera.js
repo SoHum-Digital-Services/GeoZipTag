@@ -40,11 +40,11 @@ const preferences = { template: 'satellite', position: 'bottom', keepOriginal: f
   mirrorFront: false, showLevel: false, weekoffSource: 'live', weekoffChosen: false }
 // Week Off stamps carry no GPS, like the old time-only stamp.
 const noGps = () => preferences.template === 'time' || preferences.template === 'weekoff'
-const usesEmployee = () => preferences.template === 'attendance' || preferences.template === 'weekoff'
+const usesEmployee = () => preferences.template === 'attendance' || preferences.template === 'weekoff' || preferences.template === 'group'
 try {
   const saved = JSON.parse(localStorage.getItem('geostampPreferences') || '{}')
   // Date & time was replaced by Attendance.
-  if (['satellite', 'attendance', 'qr', 'weekoff'].includes(saved.template)) preferences.template = saved.template
+  if (['satellite', 'attendance', 'qr', 'weekoff', 'group'].includes(saved.template)) preferences.template = saved.template
   else if (saved.template === 'time') preferences.template = 'attendance'
   if (['live', 'id', 'passport'].includes(saved.weekoffSource)) preferences.weekoffSource = saved.weekoffSource
   preferences.weekoffChosen = saved.weekoffChosen === true   // picked by hand; otherwise a saved passport photo is used automatically
@@ -1056,7 +1056,7 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
   // Date & time stamps get a calendar tile where the satellite stamp has its map, so all cards match.
   const weekOff = template === 'weekoff'
   if (weekOff) snapshot = undefined, map = undefined   // Week Off: no place, no map, no coordinates
-  const attendanceCard = template === 'attendance' || weekOff
+  const attendanceCard = template === 'attendance' || template === 'group' || weekOff
   const calendar = !snapshot && !attendanceCard
   const sideMap = attendanceCard && !weekOff ? map : undefined   // Attendance: the satellite map goes on the right
   if (attendanceCard) map = undefined   // the status tile takes the left
@@ -1125,9 +1125,9 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
       add(`Group of ${attendance.group.length}`, 19, colors.text, 700, { maxLines: 1, tracking: 0.3, gapAfter: 1 })
       if (attendance.groupLabel) add(attendance.groupLabel, 13, colors.muted, 600, { maxLines: 1, gapAfter: 3 })
     } else {
-    add(attendance?.id || 'No employee ID', 19, attendance?.id ? colors.text : colors.muted, 700, { maxLines: 1, tracking: 0.3, gapAfter: 1 })
+    add(attendance?.id || (template === 'group' ? 'No people chosen' : 'No employee ID'), 19, attendance?.id ? colors.text : colors.muted, 700, { maxLines: 1, tracking: 0.3, gapAfter: 1 })
     if (attendance?.name) add(attendance.name, 13, colors.muted, 600, { maxLines: 1, gapAfter: 3 })
-    else if (!attendance?.id) add('Choose one with the ID button', 11.5, colors.muted, 500, { maxLines: 1, gapAfter: 3 })
+    else if (!attendance?.id) add(template === 'group' ? 'Choose people with the ID button' : 'Choose one with the ID button', 11.5, colors.muted, 500, { maxLines: 1, gapAfter: 3 })
     }
     if (weekOff) { /* no location lines */ } else if (snapshot) {
       add(placeHeading(snapshot, address) || 'GPS location', 12.5, colors.muted, 500, { maxLines: 1 })
@@ -2625,8 +2625,10 @@ let selectedEmployeeId = employees.me || ''   // each launch starts with your ow
 let logOverride                                 // 'in' or 'out' chosen in the picker for the next photo
 // Group photo: several people in one photo, in the order they were ticked (at most GROUP_MAX). Off at every launch.
 const GROUP_MAX = 20
-let groupMode = false, groupIds = []
-const groupPeople = () => groupMode ? groupIds.map(id => allEmployees().find(entry => entry.id === id)).filter(Boolean) : []
+// The Group stamp style is the group photo: the people ticked in the Employee picker, in the order they were ticked.
+let groupIds = []
+const groupOn = () => preferences.template === 'group'
+const groupPeople = () => groupOn() ? groupIds.map(id => allEmployees().find(entry => entry.id === id)).filter(Boolean) : []
 
 function employeeById(id) {
   return employees.list.find(entry => entry.id === id) || (id ? { id, name: '' } : undefined)
@@ -2658,17 +2660,16 @@ function groupSectionLabel(people) {
 }
 function currentAttendance() {
   const group = usesEmployee() ? groupPeople() : []
-  if (group.length >= 2) {
-    const now = new Date(), weekoff = preferences.template === 'weekoff'
+  if (group.length >= 1) {
+    const now = new Date()
     const people = group.map(person => {
-      const action = weekoff ? 'weekoff' : logOverride || suggestedLog(person.id)
-      return { id: person.id, name: person.name || '', action, source: weekoff ? weekoffSource(person.id) : undefined,
-        status: weekoff ? { kind: 'weekoff', label: 'WEEK OFF', minutes: 0 } : attendanceStatus(person, action, now) }
+      const action = logOverride || suggestedLog(person.id)
+      return { id: person.id, name: person.name || '', action, status: attendanceStatus(person, action, now) }
     })
     const same = people.every(person => person.action === people[0].action)
     return { id: people[0].id, name: people[0].name, action: same ? people[0].action : 'mixed', group: people, groupLabel: groupSectionLabel(group) }
   }
-  if (!usesEmployee() || !selectedEmployeeId) return undefined
+  if (groupOn() || !usesEmployee() || !selectedEmployeeId) return undefined   // Group style with nobody ticked: no entry
   const person = allEmployees().find(entry => entry.id === selectedEmployeeId) || employeeById(selectedEmployeeId)
   if (preferences.template === 'weekoff') return { id: person.id, name: person.name || '', action: 'weekoff', source: weekoffSource(person.id), status: { kind: 'weekoff', label: 'WEEK OFF', minutes: 0 } }
   const action = logOverride || suggestedLog(person.id)
@@ -2696,7 +2697,7 @@ function recordOne(attendance, { date, snapshot, address, file, photo, groupSize
     group: groupSize > 1 ? groupSize : undefined   // people in the same photo (kept on this phone)
   }
   register.push(row)
-  const queued = queueForTeam((({ group, ...rest }) => rest)(row), photo)
+  const queued = queueForTeam((({ group, section, sub, ...rest }) => ({ ...rest, section_name: sectionName(section) || undefined, sub_name: (section && subName(section, sub)) || undefined }))(row), photo)
   if (register.length > 5000) register = register.slice(-5000)
   try { localStorage.setItem(registerKey, JSON.stringify(register)) } catch {}
   logOverride = undefined   // the next photo for this ID suggests the opposite action
@@ -2757,27 +2758,9 @@ function updateEmployeeSummary() {
 }
 updateEmployeeSummary()
 
-// The picker: three rolling wheels like the iPhone clock's: employee ID, name, and Log in / Log out.
-// The ID and name wheels are the same list (turning one turns the other); the third picks the action.
-const wheelItem = 44
-let wheelEntries = [], wheelTimer, actionTimer, wheelQuiet = new Set()
-const wheelIds = () => [$('employeeWheel'), $('nameWheel'), $('actionWheel')]
-function makeWheelItem(text, { small = false, none = false, role = 'option', data } = {}) {
-  const item = document.createElement('div')
-  item.className = `wheel-item${none ? ' none' : ''}`
-  item.setAttribute('role', role)
-  const label = document.createElement(small ? 'small' : 'strong')
-  label.textContent = text
-  item.append(label)
-  if (data) item.dataset.log = data
-  return item
-}
-function setWheel(wheel, index, instant = true) {
-  clearTimeout(wheelTimer)   // a pending "settled" check from before must not undo this move
-  wheelQuiet.add(wheel.id)   // our own move: the wheel's scroll handler must not treat it as a user choice
-  wheel.scrollTo({ top: index * wheelItem, behavior: instant ? 'auto' : 'smooth' })
-  setTimeout(() => wheelQuiet.delete(wheel.id), 160)
-}
+// The picker: a plain list of people (ID, name, status). Tap one to pick them; the Group photo switch makes it a list to tick.
+const wheelItem = 44   // (the time wheels in the shift editor still use it)
+let wheelEntries = []
 let wheelFilter = ''
 // The picker can be narrowed to one section (and one sub-section): 'all', a section id or 'none' (Unassigned).
 const wheelSecKey = 'geoziptagWheelSection'
@@ -2794,7 +2777,7 @@ const inWheelSection = (entry) => {
 }
 function wheelList() {
   const all = allEmployees(), query = wheelFilter.trim().toLowerCase()
-  const entries = [{ kind: 'none', id: '', name: '' }]
+  const entries = []
   const groups = new Map()
   for (const entry of all) {
     const key = splitId(entry.id).prefix
@@ -2813,7 +2796,7 @@ function wheelList() {
   if (!query && wheelSec !== 'all' && !entries.some(entry => entry.kind === 'emp')) {   // nobody here: say so, and offer to add someone (continuing the latest ID series)
     const lastId = [...all].reverse().find(entry => splitId(entry.id).digits)?.id
     const prefix = lastId ? splitId(lastId).prefix : ''
-    return [entries[0], { kind: 'add', id: '', name: '', prefix, next: lastId ? nextId(prefix, new Set(all.map(entry => entry.id))) : '', label: 'Add employee' }]
+    return [{ kind: 'add', id: '', name: '', prefix, next: lastId ? nextId(prefix, new Set(all.map(entry => entry.id))) : '', label: 'Add employee' }]
   }
   return entries
 }
@@ -2832,7 +2815,7 @@ function renderWheelSections() {
   const line = (items, extra = '') => { const row = document.createElement('div'); row.className = `sec-scroll${extra}`; row.append(...items); return row }
   const choose = (section, sub = '') => {
     wheelSec = section; wheelSub = sub; saveWheelSec(); prepareEmployeePicker(true)
-    if (!groupMode && selectedEmployeeId && !inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) {   // the current person is outside: the first one here takes over, or nobody if the section is empty
+    if (!groupOn() && selectedEmployeeId && !inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) {   // the current person is outside: the first one here takes over, or nobody if the section is empty
       const first = wheelEntries.find(entry => entry.kind === 'emp')
       selectedEmployeeId = first ? first.id : ''; logOverride = undefined
       prepareEmployeePicker(true); updateEmployeeSummary(); showLogChoice(); renderLiveStamp()
@@ -2852,13 +2835,17 @@ function renderWheelSections() {
   }
   host.replaceChildren(...rows)
 }
+// The two lists share the sheet: one to tick people for a group photo, one to pick a single person.
+function renderPickerLists(center) {
+  const group = groupOn(), week = preferences.template === 'weekoff'
+  $('groupRow').hidden = week   // a group Week Off is not offered
+  $('groupToggle').checked = group
+  $('groupPanel').hidden = !group
+  $('singlePanel').hidden = group
+  $('wheelEditButton').disabled = group || !allEmployees().some(entry => entry.id === selectedEmployeeId)
+  if (group) renderGroupPanel(); else renderSinglePanel(center)
+}
 function renderGroupPanel() {
-  const heads = document.querySelector('#employeePicker .wheel-heads')
-  $('groupToggle').checked = groupMode
-  $('groupPanel').hidden = !groupMode
-  heads.hidden = $('wheelRows').hidden = groupMode
-  if (!groupMode) return
-  $('wheelEditButton').disabled = true
   groupIds = groupIds.filter(id => allEmployees().some(entry => entry.id === id))   // someone deleted meanwhile
   const shown = wheelList().filter(entry => entry.kind === 'emp')
   const rows = shown.map(entry => {
@@ -2873,7 +2860,48 @@ function renderGroupPanel() {
   $('groupList').replaceChildren(...(rows.length ? rows : [el('p', 'group-empty', 'Nobody here yet.')]))
   $('groupCount').textContent = `${groupIds.length} selected (most ${GROUP_MAX})`
   $('groupAll').hidden = !shown.length
-  $('groupLog').querySelectorAll('[data-glog]').forEach(button => button.setAttribute('aria-pressed', String((logOverride || '') === button.dataset.glog)))
+  $('groupClear').hidden = !groupIds.length
+}
+// What a person's next photo would be: their own Log in or Log out (the choice made below applies to the picked person only).
+const nextActionOf = (id) => preferences.template === 'weekoff' ? 'weekoff' : id === selectedEmployeeId && logOverride ? logOverride : suggestedLog(id)
+function renderSinglePanel(center) {
+  const addNext = (entry) => openEmpEdit(undefined, { prefill: entry.next, section: wheelSec !== 'all' && wheelSec !== 'none' ? wheelSec : '', sub: wheelSub && wheelSub !== 'none' ? wheelSub : '' })   // the editor opens with the next ID; the check mark adds it
+  const rows = wheelEntries.map(entry => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    if (entry.kind === 'add') {
+      button.className = 'single-item add'
+      button.append(el('span', 'sid', entry.label ? `+ ${entry.label}` : `+ Add ${entry.next}`))
+      button.addEventListener('click', () => addNext(entry))
+      return button
+    }
+    button.className = 'single-item'; button.dataset.id = entry.id
+    button.setAttribute('role', 'option'); button.setAttribute('aria-selected', String(entry.id === selectedEmployeeId))
+    button.append(el('span', 'sid', entry.id), el('span', 'sname', entry.name || ''), el('span', 'sstat', ''))
+    button.addEventListener('click', () => { if (selectedEmployeeId === entry.id) return; selectedEmployeeId = entry.id; logOverride = undefined; singleChanged() })
+    return button
+  })
+  $('singleList').replaceChildren(...(rows.length ? rows : [el('p', 'group-empty', 'Nobody here yet.')]))
+  renderStatusColumn()
+  if (center) {
+    const picked = $('singleList').querySelector('[aria-selected=true]'), list = $('singleList')
+    if (picked) list.scrollTop = Math.max(0, picked.offsetTop - list.offsetTop - (list.clientHeight - picked.offsetHeight) / 2)
+  }
+}
+function renderStatusColumn() {
+  for (const row of $('singleList').querySelectorAll('.single-item[data-id]')) {
+    const action = nextActionOf(row.dataset.id), status = row.querySelector('.sstat')
+    status.textContent = logWord(action)
+    status.className = `sstat ${action}`
+    row.setAttribute('aria-selected', String(row.dataset.id === selectedEmployeeId))
+  }
+}
+// A different person was picked (or the choice changed): the card follows, the list only repaints its marks.
+function singleChanged(rebuild) {
+  if (rebuild) renderPickerLists(true)
+  else renderStatusColumn()
+  $('wheelEditButton').disabled = !allEmployees().some(entry => entry.id === selectedEmployeeId)
+  showLogChoice(); updateEmployeeSummary(); renderLiveStamp(); haptic()
 }
 function groupChanged() {
   renderGroupPanel(); showLogChoice(); updateEmployeeSummary(); renderLiveStamp()
@@ -2885,21 +2913,21 @@ function toggleGroupPerson(id) {
   else groupIds.push(id)
   haptic(); groupChanged()
 }
+$('groupClear').addEventListener('click', () => { groupIds = []; haptic(); groupChanged() })
 $('groupAll').addEventListener('click', () => {
   for (const entry of wheelList().filter(entry => entry.kind === 'emp')) if (!groupIds.includes(entry.id) && groupIds.length < GROUP_MAX) groupIds.push(entry.id)
   groupChanged()
-})
-$('groupToggle').addEventListener('change', () => {
-  groupMode = $('groupToggle').checked
-  if (groupMode) groupIds = selectedEmployeeId ? [selectedEmployeeId] : []
-  logOverride = undefined
-  prepareEmployeePicker(true); showLogChoice(); updateEmployeeSummary(); renderLiveStamp()
 })
 $('groupLog').addEventListener('click', event => {
   const button = event.target.closest('[data-glog]')
   if (!button) return
   logOverride = button.dataset.glog || undefined
-  groupChanged()
+  if (groupOn()) groupChanged(); else singleChanged()
+})
+$('groupToggle').addEventListener('change', () => {
+  const radio = document.querySelector(`input[name="template"][value="${$('groupToggle').checked ? 'group' : 'attendance'}"]`)
+  radio.checked = true
+  radio.dispatchEvent(new Event('change'))
 })
 function prepareEmployeePicker(keepPlace = false) {
   // Picking an employee is attendance: switch the stamp to the Attendance style.
@@ -2912,35 +2940,16 @@ function prepareEmployeePicker(keepPlace = false) {
   if (!keepPlace && selectedEmployeeId && wheelSec !== 'all' && !inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) { wheelSec = 'all'; wheelSub = ''; saveWheelSec() }   // opening on someone outside the remembered filter shows everyone
   renderWheelSections()
   wheelEntries = wheelList()
-  const [idWheel, nameWheel, actionWheel] = wheelIds()
-  const click = (wheel, index) => item => item.addEventListener('click', () => wheel.scrollTo({ top: index * wheelItem, behavior: 'smooth' }))
-  const addNext = (entry) => openEmpEdit(undefined, { prefill: entry.next, section: wheelSec !== 'all' && wheelSec !== 'none' ? wheelSec : '', sub: wheelSub && wheelSub !== 'none' ? wheelSub : '' })   // the editor opens with the next ID; the check mark adds it
-  idWheel.replaceChildren(...wheelEntries.map((entry, index) => {
-    const item = makeWheelItem(entry.kind === 'add' ? (entry.label ? `+ ${entry.label}` : `+ Add ${entry.next}`) : entry.id || 'No ID', { none: entry.kind !== 'emp' })
-    if (entry.kind === 'add') { item.classList.add('add'); item.addEventListener('click', () => addNext(entry)); return item }
-    click(idWheel, index)(item)
-    return item
-  }))
-  nameWheel.replaceChildren(...wheelEntries.map((entry, index) => {
-    const item = makeWheelItem(entry.kind === 'emp' ? entry.name || 'Add name' : '', { none: !entry.name })
-    if (entry.kind === 'add') { item.classList.add('add'); item.addEventListener('click', () => addNext(entry)); return item }
-    click(nameWheel, index)(item)
-    return item
-  }))
-  actionWheel.replaceChildren(...['in', 'out'].map((action, index) => {
-    const item = makeWheelItem(action === 'in' ? 'Log in' : 'Log out', { data: action })
-    click(actionWheel, index)(item)
-    return item
-  }))
-  const index = Math.max(0, wheelEntries.findIndex(entry => entry.kind === 'emp' && entry.id === selectedEmployeeId))
-  setWheel(idWheel, index); setWheel(nameWheel, index)
-  styleWheels()
+  if (!groupOn() && !selectedEmployeeId) {   // there is no "No ID" row any more: opening on nobody selects the first person
+    const first = wheelEntries.find(entry => entry.kind === 'emp')
+    if (first) { selectedEmployeeId = first.id; logOverride = undefined; setTimeout(() => { updateEmployeeSummary(); showLogChoice(); renderLiveStamp() }) }
+  }
+  renderPickerLists(!keepPlace)
   showLogChoice()
-  renderGroupPanel()
 }
 $('wheelEditButton').addEventListener('click', () => {
-  const entry = wheelEntries[Math.round($('employeeWheel').scrollTop / wheelItem)]
-  if (entry?.kind === 'emp') openEmpEdit(allEmployees().find(item => item.id === entry.id))
+  const person = !groupOn() && allEmployees().find(item => item.id === selectedEmployeeId)
+  if (person) openEmpEdit(person)
 })
 $('wheelClose').addEventListener('click', () => $('employeePicker').close())
 // A tap anywhere outside the sheet closes it.
@@ -2959,78 +2968,23 @@ $('wheelSearch').addEventListener('input', () => {
   wheelFilter = $('wheelSearch').value
   prepareEmployeePicker(true)
   const first = wheelEntries.find(entry => entry.kind === 'emp')
-  if (!groupMode && wheelFilter.trim() && first) {   // the first match is selected and in the middle
+  if (!groupOn() && wheelFilter.trim() && first) {   // the first match is picked
     selectedEmployeeId = first.id; logOverride = undefined
-    const at = wheelEntries.indexOf(first)
-    setWheel($('employeeWheel'), at); setWheel($('nameWheel'), at)
-    styleWheels(); showLogChoice(); updateEmployeeSummary(); renderLiveStamp()
+    singleChanged(true)
   }
-})
-function styleWheels() {
-  $('wheelEditButton').disabled = wheelEntries[Math.round($('employeeWheel').scrollTop / wheelItem)]?.kind !== 'emp'   // only an employee row can be edited
-  for (const wheel of wheelIds()) {
-    const centre = wheel.scrollTop / wheelItem
-    ;[...wheel.children].forEach((item, index) => {
-      if (item.classList.contains('editing')) return
-      const distance = index - centre
-      item.style.opacity = String(Math.max(0.2, 1 - Math.abs(distance) * 0.3))
-      item.style.transform = `rotateX(${Math.max(-60, Math.min(60, distance * -20))}deg)`
-      item.setAttribute('aria-selected', String(Math.round(centre) === index))
-    })
-  }
-}
-// Turning the ID or the name wheel: the other follows, and once it settles that person is selected.
-for (const [wheel, other] of [[$('employeeWheel'), $('nameWheel')], [$('nameWheel'), $('employeeWheel')]]) {
-  wheel.addEventListener('scroll', () => {
-    styleWheels()
-    if (wheelQuiet.has(wheel.id)) return
-    if (Math.abs(other.scrollTop - wheel.scrollTop) > 1) {
-      // The follower must not snap on its own while the finger moves the leader (iPhone then leaves it half a row off): snapping is off until things settle.
-      wheelQuiet.add(other.id); other.style.scrollSnapType = 'none'; other.scrollTop = wheel.scrollTop
-      setTimeout(() => wheelQuiet.delete(other.id), 60)
-    }
-    clearTimeout(wheelTimer)
-    wheelTimer = setTimeout(() => {
-      const row = Math.round(wheel.scrollTop / wheelItem) * wheelItem   // settled: both wheels sit exactly on the same row
-      for (const one of [wheel, other]) { wheelQuiet.add(one.id); one.style.scrollSnapType = ''; if (Math.abs(one.scrollTop - row) > 1) one.scrollTop = row; setTimeout(() => wheelQuiet.delete(one.id), 120) }
-      const entry = wheelEntries[Math.round(wheel.scrollTop / wheelItem)]
-      if (!entry || entry.kind === 'add' || entry.id === selectedEmployeeId) return   // the "+" rows are buttons, not people
-      selectedEmployeeId = entry.id
-      logOverride = undefined   // a new person: back to the automatic Log in / Log out
-      showLogChoice()
-      updateEmployeeSummary()
-      renderLiveStamp()
-      haptic()
-    }, 120)
-  })
-}
-// Turning the action wheel: Log in or Log out for the next photo.
-$('actionWheel').addEventListener('scroll', () => {
-  styleWheels()
-  if (wheelQuiet.has('actionWheel')) return
-  clearTimeout(actionTimer)
-  actionTimer = setTimeout(() => {
-    if (!currentAttendance()) return
-    logOverride = Math.round($('actionWheel').scrollTop / wheelItem) === 1 ? 'out' : 'in'
-    showLogChoice()
-    renderLiveStamp()
-    haptic()
-  }, 120)
 })
 function showLogChoice() {
   const attendance = currentAttendance()
-  const wheel = $('actionWheel')
-  wheel.classList.toggle('disabled', !attendance)
-  wheel.querySelectorAll('[data-log]').forEach(item => item.setAttribute('aria-pressed', String(attendance?.action === item.dataset.log)))
-  if (attendance && Math.round(wheel.scrollTop / wheelItem) !== (attendance.action === 'out' ? 1 : 0)) setWheel(wheel, attendance.action === 'out' ? 1 : 0)
-  const last = attendance && [...register].reverse().find(row => row.id === attendance.id)
+  const weekoff = preferences.template === 'weekoff'
+  $('groupLog').hidden = weekoff || !attendance
+  $('groupLog').querySelectorAll('[data-glog]').forEach(button => button.setAttribute('aria-pressed', String((logOverride || '') === button.dataset.glog)))
+  const last = attendance && !attendance.group && [...register].reverse().find(row => row.id === attendance.id)
   if (attendance?.group) {
     const ins = attendance.group.filter(person => person.action === 'in').length, outs = attendance.group.filter(person => person.action === 'out').length
-    $('logHint').textContent = attendance.group[0].action === 'weekoff' ? `Week off for ${attendance.group.length} people` : [ins && `Log in for ${ins}`, outs && `Log out for ${outs}`].filter(Boolean).join(' · ')
-    return
-  }
-  $('logHint').textContent = !attendance ? 'Photos will have no employee ID.'
+    $('logHint').textContent = [ins && `Log in for ${ins}`, outs && `Log out for ${outs}`].filter(Boolean).join(' · ')
+  } else $('logHint').textContent = !attendance ? 'Photos will have no employee ID.'
     : last ? `Last: ${logWord(last.action)} on ${last.date} at ${last.clock.slice(0, 5)}` : 'No entries yet for this ID.'
+  if ($('employeePicker').open) renderStatusColumn()
 }
 
 // Employee IDs: typed one per line ("ID, Name") or imported from a text, CSV or PDF file.
@@ -4358,7 +4312,8 @@ $('leaveTeam').addEventListener('click', () => {
 })
 
 // Manager view: the whole team's register for a period, with proof photos and CSV export.
-let teamRows = [], teamPeriod = 1
+let teamRows = [], teamPeriod = 1, teamSection = 'all'   // 'all', a section name, or 'none' (no section)
+const teamShown = () => teamSection === 'all' ? teamRows : teamRows.filter(row => teamSection === 'none' ? !row.section : row.section === teamSection)
 async function loadTeamRegister() {
   const since = teamPeriod ? new Date(Date.now() - (teamPeriod - 1) * 86400000) : undefined
   if (since) since.setHours(0, 0, 0, 0)
@@ -4379,10 +4334,18 @@ const photoLink = (path) => path ? `${teamServer.url}/storage/v1/object/public/$
 function renderTeamRegister() {
   const list = $('teamRegisterList')
   list.replaceChildren()
-  const people = new Set(teamRows.map(row => row.id))
-  $('teamRegisterSummary').textContent = teamRows.length ? `${teamRows.length} entries · ${people.size} employee${people.size === 1 ? '' : 's'}` : 'No entries for this period.'
+  // The section filter appears once any entry carries a section (older entries and older phones have none).
+  const names = [...new Set(teamRows.map(row => row.section).filter(Boolean))].sort()
+  const picker = $('teamSectionFilter')
+  picker.hidden = !names.length
+  if (teamSection !== 'all' && teamSection !== 'none' && !names.includes(teamSection)) teamSection = 'all'
+  picker.replaceChildren(new Option('All sections', 'all'), ...names.map(name => new Option(name, name)), ...(teamRows.some(row => !row.section) && names.length ? [new Option('No section', 'none')] : []))
+  picker.value = teamSection
+  const shown = teamShown()
+  const people = new Set(shown.map(row => row.id))
+  $('teamRegisterSummary').textContent = shown.length ? `${shown.length} entries · ${people.size} employee${people.size === 1 ? '' : 's'}` : 'No entries for this period.'
   $('teamEmployees').replaceChildren(...[...people].map(id => Object.assign(document.createElement('option'), { value: id })))
-  for (const row of teamRows) {
+  for (const row of shown) {
     const item = document.createElement('div')
     item.className = `register-row${row.photo ? ' with-photo' : ''}`
     if (row.photo) {
@@ -4402,13 +4365,15 @@ function renderTeamRegister() {
     log.className = `log ${row.action}`
     log.textContent = row.action === 'weekoff' ? 'WEEK OFF' : row.action === 'out' ? 'LOG OUT' : 'LOG IN'
     const place = document.createElement('small')
-    place.textContent = [`${row.date || ''} ${(row.clock || '').slice(0, 5)}`.trim(), row.place || row.address || (row.action === 'weekoff' ? 'No GPS in Week Off' : 'No location'), row.device].filter(Boolean).join(' · ')
+    const sectionText = row.section ? (row.sub ? `${row.section} › ${row.sub}` : row.section) : ''
+    place.textContent = [`${row.date || ''} ${(row.clock || '').slice(0, 5)}`.trim(), sectionText, row.place || row.address || (row.action === 'weekoff' ? 'No GPS in Week Off' : 'No location'), row.device].filter(Boolean).join(' · ')
     item.append(who, log, place)
     if (row.status && row.action !== 'weekoff') { const status = document.createElement('em'); status.className = 'status-chip'; status.textContent = row.status; item.append(status) }
     list.append(item)
   }
-  $('exportTeamRegister').disabled = !teamRows.length
+  $('exportTeamRegister').disabled = !shown.length
 }
+$('teamSectionFilter').addEventListener('change', () => { teamSection = $('teamSectionFilter').value; renderTeamRegister() })
 $('openTeamRegister').addEventListener('click', async () => {
   managerPin = $('managerPin').value.trim()
   if (!/^\d{6}$/.test(managerPin)) { $('managerStatus').textContent = 'Enter the 6-digit manager PIN.'; return }
@@ -4430,10 +4395,10 @@ for (const button of document.querySelectorAll('[data-period]')) {
   })
 }
 $('teamEmployeeFilter').addEventListener('change', loadTeamRegister)
-$('teamRegisterSheet').addEventListener('close', () => { managerPin = ''; teamRows = []; $('teamRegisterList').replaceChildren() })
+$('teamRegisterSheet').addEventListener('close', () => { managerPin = ''; teamRows = []; teamSection = 'all'; $('teamRegisterList').replaceChildren() })
 $('exportTeamRegister').addEventListener('click', () => exportCsv(`GeoZipTag-team-${team.code}-${new Date().toISOString().slice(0, 10)}.csv`,
-  ['Date', 'Time', 'Employee ID', 'Name', 'Log', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo', 'Phone'],
-  teamRows.slice().reverse().map(row => [row.date, row.clock, row.id, row.name, logWord(row.action), row.status,
+  ['Date', 'Time', 'Employee ID', 'Name', 'Section', 'Sub-section', 'Log', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo', 'Phone'],
+  teamShown().slice().reverse().map(row => [row.date, row.clock, row.id, row.name, row.section || '', row.sub || '', logWord(row.action), row.status,
     row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), photoLink(row.photo), row.device])))
 updateTeamSummary()
 
@@ -4828,7 +4793,7 @@ function updateTemplateLabel() {
   setTimeout(renderLiveStamp)
   syncWeekoffUi()
   prefetchPlace(manualFix || currentFix())
-  $('chosenTemplate').textContent = { satellite: 'Satellite', attendance: 'Attendance', qr: 'QR Location', weekoff: 'Week Off' }[preferences.template]
+  $('chosenTemplate').textContent = { satellite: 'Satellite', attendance: 'Attendance', qr: 'QR Location', weekoff: 'Week Off', group: 'Group' }[preferences.template]
   for (const tab of document.querySelectorAll('[data-template]')) {
     tab.setAttribute('aria-pressed', String(tab.dataset.template === preferences.template))
   }
@@ -4905,7 +4870,7 @@ function renderTemplatePreview() {
   grid.lineTo(128, 44)
   grid.stroke()
   drawStamp(canvas, {
-    attendance: usesEmployee() ? currentAttendance() || { id: 'EMP1001', name: '', action: preferences.template === 'weekoff' ? 'weekoff' : 'in' } : undefined,
+    attendance: usesEmployee() ? currentAttendance() || (preferences.template === 'group' ? { id: 'EMP1001', name: 'Anil Kumar', action: 'in', group: [['EMP1001', 'Anil Kumar'], ['EMP1002', 'Lakshmi Devi'], ['EMP1003', 'Suresh']].map(([id, name]) => ({ id, name, action: 'in', status: { kind: 'ontime', label: 'ON TIME', minutes: 0 } })), groupLabel: '' } : { id: 'EMP1001', name: '', action: preferences.template === 'weekoff' ? 'weekoff' : 'in' }) : undefined,
     snapshot: isTime ? undefined : { lat: 17.2, lon: 79.2 },
     address: isTime ? undefined : { street: 'Site access road', locality: 'Example village', county: 'Example mandal', state: 'Telangana', postcode: '500001', country: 'India' },
     note: stampNote || 'Foundation inspection, Block B',
@@ -4952,6 +4917,8 @@ for (const element of document.querySelectorAll('input[name="template"]')) {
   element.checked = element.value === preferences.template
   element.addEventListener('change', () => {
     preferences.template = element.value
+    if (groupOn()) { if (!groupIds.length && selectedEmployeeId) groupIds = [selectedEmployeeId]; logOverride = undefined }
+    if ($('employeePicker').open) prepareEmployeePicker(true)
     updateTemplateLabel()
     savePreferences()
     clearGpsChoice()
@@ -5432,7 +5399,7 @@ for (const sheet of document.querySelectorAll('dialog')) {
   sheet.addEventListener('close', reset)
   sheet.addEventListener('touchstart', event => {
     startY = undefined
-    if (event.touches.length !== 1 || event.target.closest('select, textarea, input[type=range], .wheel, .register-list, .hub-scroll, .hub-body')) return
+    if (event.touches.length !== 1 || event.target.closest('select, textarea, input[type=range], .wheel, .register-list, .group-list, .hub-scroll, .hub-body')) return
     if (sheet.scrollTop > 0 && !event.target.closest('.sheet-head')) return
     startY = event.touches[0].clientY
     startTime = performance.now()
@@ -5709,7 +5676,7 @@ function openLogChoice() {
 // Gestures on the live card. Up or down: roll the ID and name, or flip Log in / Log out. Left or right: the stamp style.
 // A tap keeps its own meaning (the wheels, the Log in / Log out choice, Maps, the note).
 function stepEmployee(direction) {
-  if (groupMode) return   // a group photo has its own list in the picker
+  if (groupOn()) return   // a group photo has its own list in the picker
   const list = allEmployees()
   if (!list.length) return
   const index = list.findIndex(entry => entry.id === selectedEmployeeId)

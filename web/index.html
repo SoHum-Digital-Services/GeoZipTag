@@ -177,6 +177,7 @@
         <button type="button" class="style-pill" data-template="satellite" aria-pressed="true">Satellite</button>
         <button type="button" class="style-pill" data-template="attendance" aria-pressed="false">Attendance</button>
         <button type="button" class="style-pill" data-template="weekoff" aria-pressed="false">Week Off</button>
+        <button type="button" class="style-pill" data-template="group" aria-pressed="false">Group</button>
         <button type="button" class="style-pill" data-template="qr" aria-pressed="false">QR Location</button>
       </div>
     </div>
@@ -243,6 +244,7 @@
     <label><input type="radio" name="template" value="satellite"><svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg><span><strong>Satellite</strong><small>Map, address, GPS</small></span></label>
     <label><input type="radio" name="template" value="attendance"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg><span><strong>Attendance</strong><small>Employee ID, log in/out, time and place</small></span></label>
     <label><input type="radio" name="template" value="weekoff"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg><span><strong>Week Off</strong><small>Employee ID, WEEK OFF badge, no GPS</small></span></label>
+    <label><input type="radio" name="template" value="group"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg><span><strong>Group</strong><small>Several people in one photo, with a list under the card</small></span></label>
     <label><input type="radio" name="template" value="qr"><svg class="icon" aria-hidden="true"><use href="#i-qr"/></svg><span><strong>QR location</strong><small>Scannable map link</small></span></label>
   </fieldset>
   <p class="hint">Preview uses sample data. Stamp position is in Settings.</p>
@@ -571,19 +573,17 @@
   </header>
   <div id="wheelSearchRow" class="emp-search" hidden><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="wheelSearch" type="search" placeholder="Search ID or name" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search"></div>
   <div id="wheelSections" class="wheel-sections" role="group" aria-label="Section" hidden></div>
-  <label class="group-row"><span class="row-text"><b>Group photo</b><small>One photo, several people</small></span><input id="groupToggle" class="switch" type="checkbox"></label>
+  <label id="groupRow" class="group-row"><span class="row-text"><b>Group photo</b><small>One photo, several people</small></span><input id="groupToggle" class="switch" type="checkbox"></label>
   <div id="groupPanel" class="group-panel" hidden>
-    <div class="group-bar"><span id="groupCount">0 selected</span><button id="groupAll" type="button" class="text-button">Select all shown</button></div>
+    <div class="group-bar"><span id="groupCount">0 selected</span><span class="group-actions"><button id="groupClear" type="button" class="text-button">Clear all</button><button id="groupAll" type="button" class="text-button">Select all shown</button></span></div>
     <div id="groupList" class="group-list" role="group" aria-label="People in the photo"></div>
-    <div id="groupLog" class="segmented three" role="group" aria-label="Log in or Log out">
-      <button type="button" data-glog="">Automatic</button><button type="button" data-glog="in">Log in</button><button type="button" data-glog="out">Log out</button>
-    </div>
   </div>
-  <div class="wheel-heads" aria-hidden="true"><span>Emp ID</span><span>Name</span><span>Status</span></div>
-  <div id="wheelRows" class="wheel-wrap wheel3">
-    <div id="employeeWheel" class="wheel" role="listbox" aria-label="Employee ID" tabindex="0"></div>
-    <div id="nameWheel" class="wheel" role="listbox" aria-label="Name"></div>
-    <div id="actionWheel" class="wheel" role="listbox" aria-label="Log in or Log out"></div>
+  <div id="singlePanel" class="group-panel">
+    <div class="wheel-heads" aria-hidden="true"><span>ID</span><span>Name</span><span>Status</span></div>
+    <div id="singleList" class="group-list single-list" role="listbox" aria-label="Employee"></div>
+  </div>
+  <div id="groupLog" class="segmented three" role="group" aria-label="Log in or Log out">
+    <button type="button" data-glog="">Automatic</button><button type="button" data-glog="in">Log in</button><button type="button" data-glog="out">Log out</button>
   </div>
   <p id="logHint" class="hint wheel-hint"></p>
   <button type="button" class="text-button wheel-manage" data-open="employeesSheet">Add or import IDs</button>
@@ -597,6 +597,7 @@
     <button type="button" data-period="31" aria-pressed="false">31 days</button>
     <button type="button" data-period="0" aria-pressed="false">All</button>
   </div>
+  <select id="teamSectionFilter" aria-label="Section" hidden></select>
   <input id="teamEmployeeFilter" type="search" autocapitalize="characters" placeholder="All employees (type an ID to filter)" list="teamEmployees">
   <datalist id="teamEmployees"></datalist>
   <p id="teamRegisterSummary" class="hint" role="status"></p>
