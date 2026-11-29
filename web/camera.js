@@ -3324,7 +3324,7 @@ function hubGroupHeading(text) {
 }
 function swipeRow(row, onDelete) {
   let start, shown = false
-  const setOffset = (offset, animate) => { row.firstElementChild.style.transition = animate ? 'transform .2s ease' : 'none'; row.firstElementChild.style.transform = offset ? `translateX(${offset}px)` : '' }
+  const setOffset = (offset, animate) => { row.classList.toggle('open', !!offset); row.firstElementChild.style.transition = animate ? 'transform .2s ease' : 'none'; row.firstElementChild.style.transform = offset ? `translateX(${offset}px)` : '' }
   row.addEventListener('pointerdown', event => { if (event.target.closest('.switch-wrap, .row-delete')) return; start = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false } })
   row.addEventListener('pointermove', event => {
     if (!start || start.id !== event.pointerId) return
@@ -3347,47 +3347,96 @@ function swipeRow(row, onDelete) {
   row.addEventListener('pointercancel', finish)
   row.querySelector('.row-delete').addEventListener('click', event => { event.stopPropagation(); onDelete() })
 }
+// ---- Cards for the Attendance area (people, shifts) ----
+const AVATAR_COLORS = ['#ffd60a', '#5fd391', '#7fb6ff', '#f0a15e', '#d68cff', '#ff8a98', '#4fd1c5', '#c9b458']
+const avatarColor = (id) => { let n = 0; for (const c of String(id)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return AVATAR_COLORS[n % AVATAR_COLORS.length] }
+function initialsOf(entry) {
+  const words = (entry.name || '').trim().split(/\s+/).filter(Boolean)
+  if (words.length) return (words[0][0] + (words[1]?.[0] || '')).toUpperCase()
+  const letters = entry.id.replace(/[^A-Za-z]/g, ''), digits = entry.id.replace(/\D/g, '')
+  return ((letters[0] || '#') + (digits.slice(-1) || '')).toUpperCase()
+}
+function el(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node }
+function chip(text, tone, icon) {
+  const node = el('span', `chip${tone ? ` ${tone}` : ''}`)
+  if (icon) node.append(empIcon(icon))
+  node.append(document.createTextNode(text))
+  return node
+}
+// Seven dots, Sunday first: filled = works, hollow = week off; today has a ring.
+function weekDots(off) {
+  const box = el('span', 'week-dots'), today = new Date().getDay()
+  box.setAttribute('role', 'img'); box.setAttribute('aria-label', offLabel(off))
+  DAY_LETTERS.forEach((letter, day) => {
+    const dot = el('i', `${off?.includes(day) ? 'off' : 'on'}${day === today ? ' today' : ''}`)
+    dot.title = DAY_NAMES[day]
+    box.append(dot)
+  })
+  return box
+}
+function onShiftNow(shift, now) {
+  if (!shift) return false
+  const inst = shiftInstance(shift, now)
+  return !!inst && now >= inst.start && now <= inst.end
+}
+function dayWord(date) {
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const diff = Math.round((today - new Date(date.getFullYear(), date.getMonth(), date.getDate())) / 864e5)
+  return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+}
+let hubQuery = ''
 function renderHubEmployees() {
-  const box = $('hubEmpList'), all = allEmployees()
+  const box = $('hubEmpList'), all = allEmployees(), now = new Date()
   box.replaceChildren()
   box.classList.toggle('editing', hubEditing)
+  $('hubSearchRow').hidden = all.length < 6
   if (!all.length) {
-    const empty = document.createElement('p'); empty.className = 'hint hub-empty'
-    empty.textContent = 'No employees yet. Tap + to add the first one, or import a file below.'
-    box.append(empty)
+    box.append(el('p', 'hint hub-empty', 'No employees yet. Tap + to add the first one, or import a file below.'))
     return
   }
+  const q = hubQuery.trim().toLowerCase()
+  const shown = q ? all.filter(entry => entry.id.toLowerCase().includes(q) || (entry.name || '').toLowerCase().includes(q)) : all
+  if (!shown.length) { box.append(el('p', 'hint hub-empty', `No one matches "${hubQuery.trim()}".`)); return }
   const groups = new Map()
-  for (const entry of all) {
+  for (const entry of shown) {
     const key = splitId(entry.id).prefix
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(entry)
   }
   for (const [prefix, entries] of groups) {
-    if (groups.size > 1 || prefix) box.append(hubGroupHeading(prefix || 'IDs'))
-    const list = document.createElement('div'); list.className = 'alarm-list'
+    if (groups.size > 1 || prefix) {
+      const heading = el('h4', 'hub-section')
+      heading.append(el('span', undefined, prefix || 'IDs'), el('em', undefined, String(entries.length)))
+      box.append(heading)
+    }
+    const list = el('div', 'alarm-list')
     for (const entry of entries) {
-      const row = document.createElement('div')
-      row.className = `alarm-row${entry.active === false ? ' dim' : ''}`
-      const main = document.createElement('div'); main.className = 'alarm-content'
-      const text = document.createElement('div'); text.className = 'alarm-main'
-      const big = document.createElement('div'); big.className = 'alarm-time'
-      const id = document.createElement('span'); id.textContent = entry.id
-      const name = document.createElement('small'); name.textContent = entry.name || 'Add name'; if (!entry.name) name.className = 'none'
-      big.append(id, name)
-      if (employees.me === entry.id) { const mine = empIcon('star'); mine.classList.add('mine'); big.append(mine) }
-      const sub = document.createElement('div'); sub.className = 'alarm-sub'
-      { const eff = effective(entry, new Date())
-        sub.textContent = entry.roster?.steps?.length
-          ? [`${eff.step.name || 'Shift'} ${shiftLabel(eff.step)}`, `${everyLabel(entry.roster.every)} rotation`, offLabel(eff.off)].join(' · ')
-          : [eff.shift ? shiftLabel(eff.shift) : 'No shift', offLabel(eff.off)].join(' · ') }
-      text.append(big, sub)
-      const wrap = document.createElement('label'); wrap.className = 'switch-wrap'; wrap.setAttribute('aria-label', `${entry.id} active`)
-      const toggle = document.createElement('input'); toggle.type = 'checkbox'; toggle.className = 'switch'; toggle.checked = entry.active !== false
+      const eff = effective(entry, now), active = entry.active !== false
+      const row = el('div', `alarm-row${active ? '' : ' dim'}`)
+      const main = el('div', 'alarm-content emp-card')
+      const avatar = el('span', 'avatar', initialsOf(entry)); avatar.style.setProperty('--avatar', avatarColor(entry.id)); avatar.setAttribute('aria-hidden', 'true')
+      const text = el('div', 'emp-text')
+      const top = el('div', 'emp-top')
+      const name = el('strong', `emp-name${entry.name ? '' : ' none'}`, entry.name || 'Add name')
+      top.append(name)
+      if (employees.me === entry.id) { const mine = empIcon('star'); mine.classList.add('mine'); top.append(mine) }
+      const idLine = el('div', 'emp-idline'); idLine.append(el('span', 'emp-id', entry.id))
+      const chips = el('div', 'emp-chips')
+      const rotating = !!entry.roster?.steps?.length
+      const offToday = !!eff.off?.includes(now.getDay()), working = active && !offToday && onShiftNow(eff.shift, now)
+      if (eff.shift) chips.append(chip(rotating ? `${eff.step.name || 'Shift'} · ${shiftLabel(eff.shift)}` : shiftLabel(eff.shift), working ? 'gold' : '', 'clock'))
+      else chips.append(chip('No shift', 'muted'))
+      if (rotating) chips.append(chip(`${everyLabel(entry.roster.every)} rotation`, '', 'retake'))
+      if (active && offToday) chips.append(chip('Off today', 'blue'))
+      else if (working) chips.append(chip('On shift', 'green'))
+      chips.append(weekDots(eff.off))
+      text.append(top, idLine, chips)
+      const wrap = el('label', 'switch-wrap'); wrap.setAttribute('aria-label', `${entry.id} active`)
+      const toggle = el('input', 'switch'); toggle.type = 'checkbox'; toggle.checked = active
       toggle.addEventListener('change', () => { updateEmployee(entry.id, { active: toggle.checked ? undefined : false }); row.classList.toggle('dim', !toggle.checked); afterEmployeesChanged(); haptic() })
       wrap.append(toggle)
-      main.append(text, wrap)
-      const del = document.createElement('button'); del.type = 'button'; del.className = 'row-delete'; del.textContent = 'Delete'
+      main.append(avatar, text, wrap)
+      const del = el('button', 'row-delete', 'Delete'); del.type = 'button'
       row.append(main, del)
       row.addEventListener('click', event => { if (event.target.closest('.switch-wrap, .row-delete') || row.dataset.swiped) return; openEmpEdit(entry) })
       swipeRow(row, () => deleteWithUndo(entry.id))
@@ -3396,31 +3445,43 @@ function renderHubEmployees() {
     box.append(list)
   }
 }
+// A 24-hour bar: the shift is the lit stretch (it wraps past midnight when it ends before it starts).
+function dayBar(shift) {
+  const bar = el('div', 'day-bar'), s = minutesOf(shift.start), e = minutesOf(shift.end)
+  const seg = (from, to) => { const part = el('i'); part.style.left = `${from / 14.4}%`; part.style.width = `${Math.max(1.5, (to - from) / 14.4)}%`; bar.append(part) }
+  if (e > s) seg(s, e); else { seg(s, 1440); if (e > 0) seg(0, e) }
+  const ticks = el('span', 'day-ticks'); for (const t of ['12a', '6a', '12p', '6p']) ticks.append(el('b', undefined, t))
+  const wrap = el('div', 'day-bar-wrap'); wrap.append(bar, ticks)
+  return wrap
+}
+function durationText(shift) {
+  let minutes = minutesOf(shift.end) - minutesOf(shift.start); if (minutes <= 0) minutes += 1440
+  return minutes % 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes / 60} h`
+}
 function renderHubShifts() {
   const box = $('hubShiftList')
   box.replaceChildren()
   box.classList.toggle('editing', hubEditing)
   if (!shifts.length) {
-    const empty = document.createElement('p'); empty.className = 'hint hub-empty'
-    empty.textContent = 'No shifts yet. Tap + to add one, for example General 9:00 AM – 6:00 PM. Then give it to employees.'
-    box.append(empty)
+    box.append(el('p', 'hint hub-empty', 'No shifts yet. Tap + to add one, for example General 9:00 AM – 6:00 PM. Then give it to employees.'))
     return
   }
-  box.append(hubGroupHeading('Shifts'))
-  const list = document.createElement('div'); list.className = 'alarm-list'
+  const list = el('div', 'alarm-list')
   for (const shift of shifts) {
-    const row = document.createElement('div'); row.className = 'alarm-row'
-    const main = document.createElement('div'); main.className = 'alarm-content'
-    const text = document.createElement('div'); text.className = 'alarm-main'
-    const big = document.createElement('div'); big.className = 'alarm-time'
-    const a = clock12(shift.start), b = clock12(shift.end)
-    big.append(...[[a.time, a.ap], ['–', ''], [b.time, b.ap]].flatMap(([t, ap]) => { const span = document.createElement('span'); span.textContent = t; const out = [span]; if (ap) { const small = document.createElement('small'); small.textContent = ap; out.push(small) } return out }))
-    const people = employees.list.filter(person => person.shift?.id === shift.id).length
-    const sub = document.createElement('div'); sub.className = 'alarm-sub'; sub.textContent = `${shift.name} · ${people} employee${people === 1 ? '' : 's'}`
-    text.append(big, sub)
+    const row = el('div', 'alarm-row'), main = el('div', 'alarm-content shift-card')
+    const head = el('div', 'shift-head')
+    head.append(el('strong', 'shift-name', shift.name || 'Shift'), el('span', 'shift-length', durationText(shift)))
+    const range = el('div', 'shift-range', shiftLabel(shift))
+    const people = employees.list.filter(person => person.shift?.id === shift.id || person.roster?.steps?.some(step => step.id === shift.id)).length
+    const foot = el('div', 'emp-chips')
+    foot.append(chip(`${people} employee${people === 1 ? '' : 's'}`, people ? 'gold' : 'muted', 'person'))
+    const offDays = shift.days?.length ? [0, 1, 2, 3, 4, 5, 6].filter(day => !shift.days.includes(day)) : []
+    foot.append(weekDots(offDays))
+    const body = el('div', 'shift-body')
+    body.append(head, range, dayBar(shift), foot)
     const chevron = empIcon('chevron'); chevron.classList.add('row-chevron')
-    main.append(text, chevron)
-    const del = document.createElement('button'); del.type = 'button'; del.className = 'row-delete'; del.textContent = 'Delete'
+    main.append(body, chevron)
+    const del = el('button', 'row-delete', 'Delete'); del.type = 'button'
     row.append(main, del)
     row.addEventListener('click', () => { if (row.dataset.swiped) return; openShiftEdit(shift) })
     swipeRow(row, () => {
@@ -3433,12 +3494,35 @@ function renderHubShifts() {
   }
   box.append(list)
 }
+const hubSubtitles = { employees: 'People, their shifts and week offs', shifts: 'When each shift starts and ends', register: 'Every Log in, Log out and Week Off', team: 'Share attendance with your team' }
+function renderHubHero() {
+  $('hubSubtitle').textContent = hubSubtitles[hubPage] || ''
+  const stats = $('hubStats'), now = new Date()
+  stats.replaceChildren()
+  const stat = (n, label, tone) => { const box = el('span', `stat${tone ? ` ${tone}` : ''}`); box.append(el('b', undefined, String(n)), el('small', undefined, label)); stats.append(box) }
+  if (hubPage === 'employees') {
+    const all = allEmployees(), active = all.filter(entry => entry.active !== false)
+    stat(all.length, all.length === 1 ? 'person' : 'people')
+    stat(active.length, 'active', 'green')
+    stat(active.filter(entry => effective(entry, now).off?.includes(now.getDay())).length, 'off today', 'blue')
+  } else if (hubPage === 'shifts') {
+    stat(shifts.length, shifts.length === 1 ? 'shift' : 'shifts')
+    stat(employees.list.filter(person => person.shift || person.roster?.steps?.length).length, 'assigned', 'gold')
+  } else if (hubPage === 'register') {
+    const today = register.filter(row => new Date(row.time).toDateString() === now.toDateString())
+    stat(today.filter(row => row.action === 'in').length, 'in today', 'green')
+    stat(today.filter(row => row.action === 'out').length, 'out today', 'gold')
+    stat(today.filter(row => row.action === 'weekoff').length, 'week off', 'blue')
+  }
+}
 function renderHub() {
+  renderHubHero()
   if (hubPage === 'employees') renderHubEmployees()
   if (hubPage === 'shifts') renderHubShifts()
   $('hubEdit').classList.toggle('active', hubEditing)
   $('hubEdit').textContent = hubEditing ? 'Done' : 'Edit'
 }
+$('hubSearch').addEventListener('input', () => { hubQuery = $('hubSearch').value; renderHubEmployees() })
 function showHubPage(page, { quiet = false } = {}) {
   hubPage = page; hubEditing = false
   for (const [key, title] of Object.entries(hubPages)) {
@@ -3551,20 +3635,26 @@ function renderRegister() {
     empty.textContent = 'No attendance yet. Photos with an employee ID are added here.'
     list.append(empty)
   }
+  let lastDay = ''
   for (const row of register.slice(-300).reverse()) {
+    const when = new Date(row.time), dayKey = when.toDateString()
+    if (dayKey !== lastDay) {
+      lastDay = dayKey
+      list.append(el('h4', 'reg-day', dayWord(when)))
+    }
     const item = document.createElement('div')
     item.className = 'register-row'
     const time = document.createElement('time')
-    time.textContent = `${row.date} ${row.clock.slice(0, 5)}`
+    time.textContent = row.clock.slice(0, 5)
     const who = document.createElement('strong')
     who.textContent = row.name ? `${row.id} · ${row.name}` : row.id
     const log = document.createElement('span')
     log.className = `log ${row.action}`
     log.textContent = row.action === 'weekoff' ? 'WEEK OFF' : row.action === 'out' ? 'LOG OUT' : 'LOG IN'
     const place = document.createElement('small')
-    place.textContent = row.place || row.address || 'No location'
+    place.textContent = row.action === 'weekoff' ? 'No GPS in Week Off' : (row.place || row.address || 'No location')
     item.append(time, who, log)
-    if (row.status) { const status = document.createElement('em'); status.className = 'status-chip'; status.textContent = row.status; item.append(status) }
+    if (row.status && row.action !== 'weekoff') { const status = document.createElement('em'); status.className = `status-chip${row.status.startsWith('ON TIME') ? ' ok' : ''}`; status.textContent = row.status; item.append(status) }
     item.append(place)
     list.append(item)
   }

@@ -412,8 +412,13 @@
     </div>
   </header>
   <div id="hubScroll" class="hub-scroll">
-    <h1 id="hubTitle" class="hub-title">Employees</h1>
+    <div class="hub-hero">
+      <h1 id="hubTitle" class="hub-title">Employees</h1>
+      <p id="hubSubtitle" class="hub-subtitle"></p>
+      <div id="hubStats" class="hub-stats"></div>
+    </div>
     <section id="hubEmployees" class="hub-page">
+      <label id="hubSearchRow" class="hub-search" hidden><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="hubSearch" type="search" placeholder="Search ID or name" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Search employees"></label>
       <div id="hubEmpList"></div>
       <div class="sheet-actions emp-actions">
         <label class="file-button" for="employeeFile">Import file</label>
