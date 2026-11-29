@@ -1978,13 +1978,191 @@ function showReview() {
   renderLiveStamp()
 }
 
+// ---- Entitlement (start) ----
+// GeoZiptag Pro (ad-free) from a redeemed code, a trial or an admin grant. The service signs an entitlement (ES256); this
+// code verifies it offline with the public key below, keeps it on the phone, asks again about once a day, and keeps
+// honouring it for about 7 days when offline. The identity is a random install id: no account, no phone, no hardware id.
+// Contract: sohum-contracts docs/GEOZIPTAG_ENTITLEMENT_SHAPE.md 0.1.1 (commit 0a2a17c).
+const ENTITLEMENTS_LIVE = false   // the owner flips this in a separate pull request, once the service is checked
+const ENTITLEMENT_BASE = 'https://ziebgspujtdzkiwyybsa.supabase.co/functions/v1/geoziptag-actions'
+// Public keys only (never a private key). A key id not listed here is not trusted; a new key arrives in an app update.
+const ENTITLEMENT_KEYS = [
+  { key_id: 'key-2026-11', alg: 'ES256',
+    public_key_b64: 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDel0u7wCdMXi5+bLR5rTwT8t0I2c/RJmJ271/3E2ia5iUNzdH1ME6ntaN+WnNuv3mLxfCl5uvTZplITPSLIESQ==' }
+]
+const INSTALL_KEY = 'geoziptagInstallId', ENTITLEMENT_KEY = 'geoziptagEntitlement', REDEEMED_KEY = 'geoziptagRedeemed'
+const PAYLOAD_SCHEMA = 'sohum.geoziptag.entitlement.payload/1', SIGNED_SCHEMA = 'sohum.geoziptag.entitlement.signed/1'
+const entitlementState = { payload: undefined, envelope: undefined, loaded: false, checking: false }
+let memoryInstallId
+
+function storageGet(key) { try { return localStorage.getItem(key) } catch { return null } }
+function storageSet(key, value) { try { localStorage.setItem(key, value) } catch {} }
+function storageRemove(key) { try { localStorage.removeItem(key) } catch {} }
+
+function newUuid() {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40; bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = [...bytes].map(b => b.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+// A random id made once on this phone. It is sent only with the entitlement calls and never joined to anything else.
+function installId() {
+  const saved = storageGet(INSTALL_KEY)
+  if (saved && /^[0-9a-f-]{36}$/i.test(saved)) return saved.toLowerCase()
+  const made = memoryInstallId || newUuid().toLowerCase()
+  memoryInstallId = made
+  storageSet(INSTALL_KEY, made)
+  return made
+}
+
+function bytesFromBase64(text, urlSafe) {
+  let s = String(text)
+  if (urlSafe) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=' }
+  const binary = atob(s)
+  const out = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i)
+  return out
+}
+const importedKeys = new Map()
+function entitlementKey(keyId) {
+  const entry = ENTITLEMENT_KEYS.find(key => key.key_id === keyId && key.alg === 'ES256')
+  if (!entry) return undefined
+  if (!importedKeys.has(keyId)) {
+    importedKeys.set(keyId, crypto.subtle.importKey('spki', bytesFromBase64(entry.public_key_b64, false),
+      { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']))
+  }
+  return importedKeys.get(keyId)
+}
+const isDate = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value))
+
+// Verifies a signed envelope and returns its payload, or undefined for anything that is not exactly right. Never throws.
+async function verifyEnvelope(envelope) {
+  try {
+    if (!envelope || typeof envelope !== 'object' || envelope.schema !== SIGNED_SCHEMA || envelope.alg !== 'ES256') return undefined
+    if (typeof envelope.key_id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(envelope.payload_b64 || '') ||
+        !/^[A-Za-z0-9_-]+$/.test(envelope.signature_b64 || '')) return undefined
+    const key = entitlementKey(envelope.key_id)
+    if (!key) return undefined   // unknown key id: untrusted
+    const payloadBytes = bytesFromBase64(envelope.payload_b64, true)
+    const signature = bytesFromBase64(envelope.signature_b64, true)
+    if (signature.length !== 64) return undefined   // raw r||s
+    const good = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, await key, signature, payloadBytes)
+    if (!good) return undefined
+    const payload = JSON.parse(new TextDecoder().decode(payloadBytes))   // parsed only after the signature checked out
+    if (!payload || payload.schema !== PAYLOAD_SCHEMA || payload.plan !== 'pro' || payload.key_id !== envelope.key_id) return undefined
+    if (!payload.subject || payload.subject.kind !== 'install' || String(payload.subject.id).toLowerCase() !== installId()) return undefined
+    if (typeof payload.enabled !== 'boolean' || !isDate(payload.starts_at) || !isDate(payload.issued_at) ||
+        !isDate(payload.check_after) || !isDate(payload.grace_until)) return undefined
+    if (payload.ends_at !== null && !isDate(payload.ends_at)) return undefined
+    return payload
+  } catch { return undefined }
+}
+
+// Is Pro on? Uses the last verified payload (see loadEntitlement), so it is quick and needs no network.
+function entitled(now = Date.now()) {
+  if (!ENTITLEMENTS_LIVE) return false
+  const p = entitlementState.payload
+  if (!p || !p.enabled) return false
+  const t = typeof now === 'number' ? now : +now
+  if (t < Date.parse(p.starts_at)) return false
+  if (p.ends_at !== null && t >= Date.parse(p.ends_at)) return false
+  return t < Date.parse(p.grace_until)
+}
+// When Pro ends (for the Settings line): the end date, or undefined for no end.
+function entitlementEnds() { return entitlementState.payload?.ends_at ? new Date(entitlementState.payload.ends_at) : undefined }
+
+// Reads what is stored and verifies it again (the storage can be edited, so it is never trusted as it is).
+async function loadEntitlement() {
+  entitlementState.loaded = true
+  if (!ENTITLEMENTS_LIVE) return
+  entitlementState.payload = entitlementState.envelope = undefined
+  const raw = storageGet(ENTITLEMENT_KEY)
+  if (!raw) return
+  let envelope
+  try { envelope = JSON.parse(raw) } catch { return }
+  const payload = await verifyEnvelope(envelope)
+  if (payload) { entitlementState.payload = payload; entitlementState.envelope = envelope }
+}
+
+// Takes a service reply: null means no entitlement; a signed envelope must verify before it is kept. Returns false when
+// the reply could not be trusted, and then changes nothing.
+async function acceptReply(data) {
+  if (data === null) {
+    entitlementState.payload = entitlementState.envelope = undefined
+    storageRemove(ENTITLEMENT_KEY)
+    return true
+  }
+  const payload = await verifyEnvelope(data)
+  if (!payload) return false
+  entitlementState.payload = payload
+  entitlementState.envelope = data
+  storageSet(ENTITLEMENT_KEY, JSON.stringify(data))
+  return true
+}
+
+// One call to the service. Never throws and never exposes the server's text: {ok, status, data}.
+async function entitlementCall(action, body) {
+  if (!ENTITLEMENTS_LIVE) return { ok: false, status: 0 }
+  try {
+    const response = await fetch(`${ENTITLEMENT_BASE}/${action}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store'
+    })
+    let reply
+    try { reply = await response.json() } catch {}
+    return { ok: response.ok && reply?.success === true, status: response.status, data: reply?.data }
+  } catch { return { ok: false, status: 0 } }
+}
+
+// Redeem a typed code. Returns 'ok', 'invalid' (bad, expired or used up: deliberately not told apart), 'limited' or 'offline'.
+async function redeemEntitlementCode(code) {
+  if (!ENTITLEMENTS_LIVE) return 'offline'
+  const typed = String(code ?? '').trim()
+  if (typed.length < 4 || typed.length > 40) return 'invalid'
+  const reply = await entitlementCall('redeem_code', { install_id: installId(), code: typed })
+  if (reply.status === 422) return 'invalid'
+  if (reply.status === 429) return 'limited'
+  if (!reply.ok) return 'offline'
+  if (reply.data === null || reply.data === undefined) return 'offline'   // a redeem always returns an entitlement
+  if (!(await acceptReply(reply.data))) return 'offline'
+  storageSet(REDEEMED_KEY, '1')
+  return 'ok'
+}
+
+// The re-check (about daily): on launch and when the app comes back, if it is due. A failed call changes nothing, so the
+// stored entitlement keeps working until its grace period ends.
+async function checkEntitlementNow({ force = false, now = Date.now() } = {}) {
+  if (!ENTITLEMENTS_LIVE || entitlementState.checking) return false
+  const p = entitlementState.payload
+  // Due when the daily time has passed; or, with force (the app was just opened), whenever this install holds an entitlement
+  // or has ever redeemed a code. A phone that never used a code never contacts the service.
+  const due = p ? (force || now >= Date.parse(p.check_after)) : storageGet(REDEEMED_KEY) === '1'
+  if (!due) return false
+  entitlementState.checking = true
+  try {
+    const reply = await entitlementCall('check_entitlement', { install_id: installId() })
+    if (!reply.ok || reply.data === undefined) return false
+    return await acceptReply(reply.data)
+  } finally { entitlementState.checking = false }
+}
+// ---- Entitlement (end) ----
+
+// ---- Banner ad (start) ----
 // ---- Banner ad (apps only): a native view the app draws over the ad slot in the photo view. It is
 // hidden whenever a sheet or dialog is open (it would otherwise sit on top of it). ----
 const adHost = typeof android?.adShow === 'function' ? android : undefined
 let adShown = false
+// Pro (a redeemed code, trial or admin grant) means no banner. Any problem checking it leaves the banner as it is.
+function adFree() { try { return entitled() } catch { return false } }
 function syncAd() {
   if (!adHost) return
   const slot = $('adSlot')
+  if (adFree()) {
+    slot.hidden = true
+    if (adShown) { try { adHost.adHide() } catch {} }
+    adShown = false
+    return
+  }
   const show = !$('review').hidden && !document.hidden && !document.querySelector('dialog[open]')
   slot.hidden = $('review').hidden
   if (show) {
@@ -2003,6 +2181,61 @@ if (adHost) {
     .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] })
   document.addEventListener('visibilitychange', syncAd)
   window.addEventListener('resize', () => requestAnimationFrame(syncAd))
+}
+// ---- Banner ad (end) ----
+
+// ---- Pro: wiring and the Redeem code sheet ----
+let lastAdFree = false
+const proDate = (date) => date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+function updateProRow() {
+  if (!ENTITLEMENTS_LIVE) return
+  const on = entitled(), ends = entitlementEnds()
+  $('proSummary').textContent = on ? (ends ? `Ads are off until ${proDate(ends)}` : 'Ads are off') : 'Enter a code to turn ads off'
+}
+async function refreshEntitlement({ force = false } = {}) {
+  try {
+    if (!entitlementState.loaded) await loadEntitlement()
+    await checkEntitlementNow({ force })
+  } catch {}
+  updateProRow()
+  const free = adFree()
+  if (free !== lastAdFree) { lastAdFree = free; syncAd() }   // the banner returns by itself when Pro ends
+}
+if (ENTITLEMENTS_LIVE) {
+  $('proGroup').hidden = false
+  // Checked every time the app is opened (and each time it comes back to the front), at most once a minute, so a revoked
+  // entitlement stops at the next open instead of waiting for the daily check.
+  let lastOpenCheck = 0
+  const openCheck = () => {
+    const now = Date.now()
+    if (now - lastOpenCheck < 60000) return refreshEntitlement()
+    lastOpenCheck = now
+    return refreshEntitlement({ force: true })
+  }
+  openCheck()
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) openCheck() })
+  setInterval(refreshEntitlement, 60000)   // cheap: it only calls the service when the check is due
+  const redeemMessages = {
+    invalid: "This code can't be used.",
+    limited: 'Too many tries. Please try again later.',
+    offline: "Couldn't reach SoHum. Try again."
+  }
+  $('redeemForm').addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const button = $('redeemButton'), status = $('redeemStatus')
+    button.disabled = true
+    status.textContent = 'Checking…'
+    const result = await redeemEntitlementCode($('redeemCode').value)
+    button.disabled = false
+    if (result === 'ok') {
+      $('redeemCode').value = ''
+      await refreshEntitlement()
+      const ends = entitlementEnds()
+      status.textContent = ends ? `Ads are off until ${proDate(ends)}.` : 'Ads are off.'
+      haptic()
+    } else status.textContent = redeemMessages[result]
+  })
+  $('proRow').addEventListener('click', () => { $('redeemStatus').textContent = ''; updateProRow() })
 }
 
 function hideReview() {
@@ -2368,7 +2601,8 @@ function recordAttendance(attendance, { date, snapshot, address, file, photo }) 
     place: snapshot ? placeHeading(snapshot, address) : '', address: address ? fullAddress(address) : '',
     lat: snapshot?.lat, lon: snapshot?.lon, file,
     shift: (() => { const person = allEmployees().find(entry => entry.id === attendance.id), shift = person && effective(person, date).shift; return shift ? `${shift.start}-${shift.end}` : '' })(),
-    status: attendance.status?.label || '', source: attendance.source
+    status: attendance.status?.label || '', source: attendance.source,
+    section: allEmployees().find(entry => entry.id === attendance.id)?.section || ''
   }
   register.push(row)
   const queued = queueForTeam(row, photo)
@@ -2721,6 +2955,17 @@ for (const button of $('sourceChoice').querySelectorAll('[data-source]')) {
   })
 }
 
+// Sections: the departments or registers of one institution (for example Regular, Temple and Outsourcing staff).
+// Names are editable and sections can be added or deleted; an employee belongs to one section or to none.
+const sectionKey = 'geoziptagSections'
+const DEFAULT_SECTIONS = [{ id: 'regular', name: 'Regular Staff' }, { id: 'temple', name: 'Temple Staff' }, { id: 'outsourcing', name: 'Outsourcing Staff' }]
+let sections = loadJson(sectionKey, null)
+const saveSections = () => { try { localStorage.setItem(sectionKey, JSON.stringify(sections)) } catch {} }
+if (!Array.isArray(sections)) { sections = DEFAULT_SECTIONS.map(item => ({ ...item })); saveSections() }
+const sectionName = (id) => sections.find(item => item.id === id)?.name || ''
+const sectionOf = (entry) => entry && sections.some(item => item.id === entry.section) ? entry.section : ''   // '' = Unassigned
+const rowSection = (row) => sections.some(item => item.id === row.section) ? row.section : ''
+
 // Shifts: named, with a start and end time (an end before the start means it runs past midnight).
 const shiftKey = 'geoziptagShifts'
 let shifts = loadJson(shiftKey, [])
@@ -2968,6 +3213,12 @@ function openEmpEdit(entry, { prefill = '' } = {}) {
   $('empEditTitle').textContent = isNew ? 'New Employee' : 'Edit Employee'
   $('eeId').value = entry?.id || prefill
   $('eeName').value = entry?.name || ''
+  $('eeSection').replaceChildren(new Option('Unassigned', ''), ...sections.map(item => new Option(item.name, item.id)))
+  {
+    // New people join the section of the series they continue (same ID prefix), else the section being viewed.
+    const series = prefill ? allEmployees().filter(other => splitId(other.id).prefix === splitId(prefill).prefix).map(sectionOf).filter(Boolean).pop() : ''
+    $('eeSection').value = entry ? sectionOf(entry) : series || (hubSection !== 'all' && hubSection !== 'none' ? hubSection : '')
+  }
   $('eeActive').checked = entry?.active !== false
   $('eeMine').checked = !!entry && employees.me === entry.id
   $('eeDelete').hidden = isNew
@@ -3000,7 +3251,7 @@ $('eeSave').addEventListener('click', () => {
   if ((!orig || id !== orig.id) && allEmployees().some(other => other.id === id)) { message(`${id} is already in the list.`, 3500); $('eeId').focus(); return }
   const shift = editState.shift && !editState.shift.id ? { ...editState.shift, ...empTimes.get() } : editState.shift
   const rot = editState.roster, rotating = rot.on && rot.steps.length
-  const patch = { id, name, off: rotating ? undefined : [...editState.off].sort(), shift: rotating ? undefined : shift, active: $('eeActive').checked ? undefined : false,
+  const patch = { id, name, section: $('eeSection').value || undefined, off: rotating ? undefined : [...editState.off].sort(), shift: rotating ? undefined : shift, active: $('eeActive').checked ? undefined : false,
     roster: rotating ? { every: rot.every, from: rot.from, steps: rot.steps.map(step => tidy({ ...step })) } : undefined }
   if (editState.orig) {
     updateEmployee(orig.id, { ...patch, off: patch.off?.length ? patch.off : undefined })
@@ -3085,13 +3336,14 @@ $('seDelete').addEventListener('click', () => {
 
 // ---- The Attendance area ----
 const hubPages = { employees: 'Employees', shifts: 'Shifts', register: 'Register', team: 'Team' }
-let hubPage = 'employees', hubEditing = false
+let hubPage = 'employees', hubEditing = false, hubSection = 'all'
+const hubSelected = new Set()
 function hubGroupHeading(text) {
   const heading = document.createElement('h4'); heading.className = 'hub-section'; heading.textContent = text; return heading
 }
 function swipeRow(row, onDelete) {
   let start, shown = false
-  const setOffset = (offset, animate) => { row.firstElementChild.style.transition = animate ? 'transform .2s ease' : 'none'; row.firstElementChild.style.transform = offset ? `translateX(${offset}px)` : '' }
+  const setOffset = (offset, animate) => { row.classList.toggle('open', !!offset); row.firstElementChild.style.transition = animate ? 'transform .2s ease' : 'none'; row.firstElementChild.style.transform = offset ? `translateX(${offset}px)` : '' }
   row.addEventListener('pointerdown', event => { if (event.target.closest('.switch-wrap, .row-delete')) return; start = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false } })
   row.addEventListener('pointermove', event => {
     if (!start || start.id !== event.pointerId) return
@@ -3114,80 +3366,148 @@ function swipeRow(row, onDelete) {
   row.addEventListener('pointercancel', finish)
   row.querySelector('.row-delete').addEventListener('click', event => { event.stopPropagation(); onDelete() })
 }
+// ---- Cards for the Attendance area (people, shifts) ----
+const AVATAR_COLORS = ['#ffd60a', '#5fd391', '#7fb6ff', '#f0a15e', '#d68cff', '#ff8a98', '#4fd1c5', '#c9b458']
+const avatarColor = (id) => { let n = 0; for (const c of String(id)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return AVATAR_COLORS[n % AVATAR_COLORS.length] }
+function initialsOf(entry) {
+  const words = (entry.name || '').trim().split(/\s+/).filter(Boolean)
+  if (words.length) return (words[0][0] + (words[1]?.[0] || '')).toUpperCase()
+  const letters = entry.id.replace(/[^A-Za-z]/g, ''), digits = entry.id.replace(/\D/g, '')
+  return ((letters[0] || '#') + (digits.slice(-1) || '')).toUpperCase()
+}
+function el(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node }
+function chip(text, tone, icon) {
+  const node = el('span', `chip${tone ? ` ${tone}` : ''}`)
+  if (icon) node.append(empIcon(icon))
+  node.append(document.createTextNode(text))
+  return node
+}
+// Seven dots, Sunday first: filled = works, hollow = week off; today has a ring.
+function weekDots(off) {
+  const box = el('span', 'week-dots'), today = new Date().getDay()
+  box.setAttribute('role', 'img'); box.setAttribute('aria-label', offLabel(off))
+  DAY_LETTERS.forEach((letter, day) => {
+    const dot = el('i', `${off?.includes(day) ? 'off' : 'on'}${day === today ? ' today' : ''}`)
+    dot.title = DAY_NAMES[day]
+    box.append(dot)
+  })
+  return box
+}
+function onShiftNow(shift, now) {
+  if (!shift) return false
+  const inst = shiftInstance(shift, now)
+  return !!inst && now >= inst.start && now <= inst.end
+}
+function dayWord(date) {
+  const today = new Date(); today.setHours(0, 0, 0, 0)
+  const diff = Math.round((today - new Date(date.getFullYear(), date.getMonth(), date.getDate())) / 864e5)
+  return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+}
+let hubQuery = ''
 function renderHubEmployees() {
-  const box = $('hubEmpList'), all = allEmployees()
+  const box = $('hubEmpList'), all = allEmployees(), now = new Date()
   box.replaceChildren()
   box.classList.toggle('editing', hubEditing)
+  $('hubSearchRow').hidden = all.length < 6
   if (!all.length) {
-    const empty = document.createElement('p'); empty.className = 'hint hub-empty'
-    empty.textContent = 'No employees yet. Tap + to add the first one, or import a file below.'
-    box.append(empty)
+    box.append(el('p', 'hint hub-empty', 'No employees yet. Tap + to add the first one, or import a file below.'))
     return
   }
+  const q = hubQuery.trim().toLowerCase()
+  const inView = all.filter(entry => inSection(hubSection, sectionOf(entry)))
+  const shown = q ? inView.filter(entry => entry.id.toLowerCase().includes(q) || (entry.name || '').toLowerCase().includes(q)) : inView
+  if (!shown.length) { box.append(el('p', 'hint hub-empty', q ? `No one matches "${hubQuery.trim()}".` : hubSection === 'all' ? 'No employees yet.' : 'No one in this section yet. Open a person and choose this section, or use Edit to move several at once.')); return }
+  // Groups follow the sections (then Unassigned); with no sections they follow the ID prefix, as before.
+  const keyOf = (entry) => sections.length ? (sectionOf(entry) || 'none') : splitId(entry.id).prefix
   const groups = new Map()
-  for (const entry of all) {
-    const key = splitId(entry.id).prefix
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push(entry)
-  }
-  for (const [prefix, entries] of groups) {
-    if (groups.size > 1 || prefix) box.append(hubGroupHeading(prefix || 'IDs'))
-    const list = document.createElement('div'); list.className = 'alarm-list'
+  if (sections.length) for (const item of sections) groups.set(item.id, [])
+  for (const entry of shown) { const key = keyOf(entry); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(entry) }
+  for (const [key, entries] of [...groups]) {
+    if (!entries.length) { groups.delete(key); continue }
+    if (hubSection === 'all' && (groups.size > 1 || key)) {
+      const heading = el('h4', 'hub-section')
+      heading.append(el('span', undefined, sections.length ? (key === 'none' ? 'Unassigned' : sectionName(key)) : (key || 'IDs')), el('em', undefined, String(entries.length)))
+      box.append(heading)
+    }
+    const list = el('div', 'alarm-list')
     for (const entry of entries) {
-      const row = document.createElement('div')
-      row.className = `alarm-row${entry.active === false ? ' dim' : ''}`
-      const main = document.createElement('div'); main.className = 'alarm-content'
-      const text = document.createElement('div'); text.className = 'alarm-main'
-      const big = document.createElement('div'); big.className = 'alarm-time'
-      const id = document.createElement('span'); id.textContent = entry.id
-      const name = document.createElement('small'); name.textContent = entry.name || 'Add name'; if (!entry.name) name.className = 'none'
-      big.append(id, name)
-      if (employees.me === entry.id) { const mine = empIcon('star'); mine.classList.add('mine'); big.append(mine) }
-      const sub = document.createElement('div'); sub.className = 'alarm-sub'
-      { const eff = effective(entry, new Date())
-        sub.textContent = entry.roster?.steps?.length
-          ? [`${eff.step.name || 'Shift'} ${shiftLabel(eff.step)}`, `${everyLabel(entry.roster.every)} rotation`, offLabel(eff.off)].join(' · ')
-          : [eff.shift ? shiftLabel(eff.shift) : 'No shift', offLabel(eff.off)].join(' · ') }
-      text.append(big, sub)
-      const wrap = document.createElement('label'); wrap.className = 'switch-wrap'; wrap.setAttribute('aria-label', `${entry.id} active`)
-      const toggle = document.createElement('input'); toggle.type = 'checkbox'; toggle.className = 'switch'; toggle.checked = entry.active !== false
+      const eff = effective(entry, now), active = entry.active !== false
+      const selecting = hubEditing
+      const row = el('div', `alarm-row${active ? '' : ' dim'}${selecting ? ' selecting' : ''}${hubSelected.has(entry.id) ? ' selected' : ''}`)
+      const main = el('div', 'alarm-content emp-card')
+      if (selecting) { const mark = el('span', 'sel'); mark.setAttribute('aria-hidden', 'true'); main.append(mark) }
+      const avatar = el('span', 'avatar', initialsOf(entry)); avatar.style.setProperty('--avatar', avatarColor(entry.id)); avatar.setAttribute('aria-hidden', 'true')
+      const text = el('div', 'emp-text')
+      const top = el('div', 'emp-top')
+      const name = el('strong', `emp-name${entry.name ? '' : ' none'}`, entry.name || 'Add name')
+      top.append(name)
+      if (employees.me === entry.id) { const mine = empIcon('star'); mine.classList.add('mine'); top.append(mine) }
+      const idLine = el('div', 'emp-idline'); idLine.append(el('span', 'emp-id', entry.id))
+      const chips = el('div', 'emp-chips')
+      const rotating = !!entry.roster?.steps?.length
+      const offToday = !!eff.off?.includes(now.getDay()), working = active && !offToday && onShiftNow(eff.shift, now)
+      if (eff.shift) chips.append(chip(rotating ? `${eff.step.name || 'Shift'} · ${shiftLabel(eff.shift)}` : shiftLabel(eff.shift), working ? 'gold' : '', 'clock'))
+      else chips.append(chip('No shift', 'muted'))
+      if (rotating) chips.append(chip(`${everyLabel(entry.roster.every)} rotation`, '', 'retake'))
+      if (active && offToday) chips.append(chip('Off today', 'blue'))
+      else if (working) chips.append(chip('On shift', 'green'))
+      chips.append(weekDots(eff.off))
+      text.append(top, idLine, chips)
+      const wrap = el('label', 'switch-wrap'); wrap.setAttribute('aria-label', `${entry.id} active`)
+      const toggle = el('input', 'switch'); toggle.type = 'checkbox'; toggle.checked = active
       toggle.addEventListener('change', () => { updateEmployee(entry.id, { active: toggle.checked ? undefined : false }); row.classList.toggle('dim', !toggle.checked); afterEmployeesChanged(); haptic() })
       wrap.append(toggle)
-      main.append(text, wrap)
-      const del = document.createElement('button'); del.type = 'button'; del.className = 'row-delete'; del.textContent = 'Delete'
+      main.append(avatar, text, wrap)
+      const del = el('button', 'row-delete', 'Delete'); del.type = 'button'
       row.append(main, del)
-      row.addEventListener('click', event => { if (event.target.closest('.switch-wrap, .row-delete') || row.dataset.swiped) return; openEmpEdit(entry) })
-      swipeRow(row, () => deleteWithUndo(entry.id))
+      row.addEventListener('click', event => {
+        if (event.target.closest('.switch-wrap, .row-delete') || row.dataset.swiped) return
+        if (selecting) { hubSelected.has(entry.id) ? hubSelected.delete(entry.id) : hubSelected.add(entry.id); row.classList.toggle('selected', hubSelected.has(entry.id)); updateBulk(); haptic(); return }
+        openEmpEdit(entry)
+      })
+      if (!selecting) swipeRow(row, () => deleteWithUndo(entry.id))
       list.append(row)
     }
     box.append(list)
   }
+}
+// A 24-hour bar: the shift is the lit stretch (it wraps past midnight when it ends before it starts).
+function dayBar(shift) {
+  const bar = el('div', 'day-bar'), s = minutesOf(shift.start), e = minutesOf(shift.end)
+  const seg = (from, to) => { const part = el('i'); part.style.left = `${from / 14.4}%`; part.style.width = `${Math.max(1.5, (to - from) / 14.4)}%`; bar.append(part) }
+  if (e > s) seg(s, e); else { seg(s, 1440); if (e > 0) seg(0, e) }
+  const ticks = el('span', 'day-ticks'); for (const t of ['12a', '6a', '12p', '6p']) ticks.append(el('b', undefined, t))
+  const wrap = el('div', 'day-bar-wrap'); wrap.append(bar, ticks)
+  return wrap
+}
+function durationText(shift) {
+  let minutes = minutesOf(shift.end) - minutesOf(shift.start); if (minutes <= 0) minutes += 1440
+  return minutes % 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes / 60} h`
 }
 function renderHubShifts() {
   const box = $('hubShiftList')
   box.replaceChildren()
   box.classList.toggle('editing', hubEditing)
   if (!shifts.length) {
-    const empty = document.createElement('p'); empty.className = 'hint hub-empty'
-    empty.textContent = 'No shifts yet. Tap + to add one, for example General 9:00 AM – 6:00 PM. Then give it to employees.'
-    box.append(empty)
+    box.append(el('p', 'hint hub-empty', 'No shifts yet. Tap + to add one, for example General 9:00 AM – 6:00 PM. Then give it to employees.'))
     return
   }
-  box.append(hubGroupHeading('Shifts'))
-  const list = document.createElement('div'); list.className = 'alarm-list'
+  const list = el('div', 'alarm-list')
   for (const shift of shifts) {
-    const row = document.createElement('div'); row.className = 'alarm-row'
-    const main = document.createElement('div'); main.className = 'alarm-content'
-    const text = document.createElement('div'); text.className = 'alarm-main'
-    const big = document.createElement('div'); big.className = 'alarm-time'
-    const a = clock12(shift.start), b = clock12(shift.end)
-    big.append(...[[a.time, a.ap], ['–', ''], [b.time, b.ap]].flatMap(([t, ap]) => { const span = document.createElement('span'); span.textContent = t; const out = [span]; if (ap) { const small = document.createElement('small'); small.textContent = ap; out.push(small) } return out }))
-    const people = employees.list.filter(person => person.shift?.id === shift.id).length
-    const sub = document.createElement('div'); sub.className = 'alarm-sub'; sub.textContent = `${shift.name} · ${people} employee${people === 1 ? '' : 's'}`
-    text.append(big, sub)
+    const row = el('div', 'alarm-row'), main = el('div', 'alarm-content shift-card')
+    const head = el('div', 'shift-head')
+    head.append(el('strong', 'shift-name', shift.name || 'Shift'), el('span', 'shift-length', durationText(shift)))
+    const range = el('div', 'shift-range', shiftLabel(shift))
+    const people = employees.list.filter(person => person.shift?.id === shift.id || person.roster?.steps?.some(step => step.id === shift.id)).length
+    const foot = el('div', 'emp-chips')
+    foot.append(chip(`${people} employee${people === 1 ? '' : 's'}`, people ? 'gold' : 'muted', 'person'))
+    const offDays = shift.days?.length ? [0, 1, 2, 3, 4, 5, 6].filter(day => !shift.days.includes(day)) : []
+    foot.append(weekDots(offDays))
+    const body = el('div', 'shift-body')
+    body.append(head, range, dayBar(shift), foot)
     const chevron = empIcon('chevron'); chevron.classList.add('row-chevron')
-    main.append(text, chevron)
-    const del = document.createElement('button'); del.type = 'button'; del.className = 'row-delete'; del.textContent = 'Delete'
+    main.append(body, chevron)
+    const del = el('button', 'row-delete', 'Delete'); del.type = 'button'
     row.append(main, del)
     row.addEventListener('click', () => { if (row.dataset.swiped) return; openShiftEdit(shift) })
     swipeRow(row, () => {
@@ -3200,14 +3520,131 @@ function renderHubShifts() {
   }
   box.append(list)
 }
+const hubSubtitles = { employees: 'People, their shifts and week offs', shifts: 'When each shift starts and ends', register: 'Every Log in, Log out and Week Off', team: 'Share attendance with your team' }
+function renderHubHero() {
+  $('hubSubtitle').textContent = hubSubtitles[hubPage] || ''
+  const stats = $('hubStats'), now = new Date()
+  stats.replaceChildren()
+  const stat = (n, label, tone) => { const box = el('span', `stat${tone ? ` ${tone}` : ''}`); box.append(el('b', undefined, String(n)), el('small', undefined, label)); stats.append(box) }
+  if (hubPage === 'employees') {
+    const all = viewEmployees(), active = all.filter(entry => entry.active !== false)
+    stat(all.length, all.length === 1 ? 'person' : 'people')
+    stat(active.length, 'active', 'green')
+    stat(active.filter(entry => effective(entry, now).off?.includes(now.getDay())).length, 'off today', 'blue')
+  } else if (hubPage === 'shifts') {
+    stat(shifts.length, shifts.length === 1 ? 'shift' : 'shifts')
+    stat(employees.list.filter(person => person.shift || person.roster?.steps?.length).length, 'assigned', 'gold')
+  } else if (hubPage === 'register') {
+    const today = viewRegister().filter(row => new Date(row.time).toDateString() === now.toDateString())
+    stat(today.filter(row => row.action === 'in').length, 'in today', 'green')
+    stat(today.filter(row => row.action === 'out').length, 'out today', 'gold')
+    stat(today.filter(row => row.action === 'weekoff').length, 'week off', 'blue')
+  }
+}
+const inSection = (key, value) => key === 'all' || (value || 'none') === key
+const viewEmployees = () => allEmployees().filter(entry => inSection(hubSection, sectionOf(entry)))
+const viewRegister = () => register.filter(row => inSection(hubSection, rowSection(row)))
+let secEditing = false
+function renderSectionChips() {
+  const box = $('hubSections'), show = hubPage === 'employees' || hubPage === 'register'
+  box.hidden = !show
+  if (!show) { secEditing = false; return }
+  box.replaceChildren()
+  if (hubSection !== 'all' && hubSection !== 'none' && !sections.some(item => item.id === hubSection)) hubSection = 'all'
+  const scroller = el('div', 'sec-scroll')
+  const count = (key) => hubPage === 'employees' ? allEmployees().filter(entry => inSection(key, sectionOf(entry))).length : register.filter(row => inSection(key, rowSection(row))).length
+  if (secEditing) {
+    // Edit mode: each section is a name you can change, with a delete icon; Add makes a new one.
+    for (const item of sections) {
+      const chip = el('span', 'sec-chip editing')
+      const input = el('input'); input.type = 'text'; input.maxLength = 40; input.value = item.name; input.size = Math.max(4, item.name.length); input.setAttribute('aria-label', 'Section name')
+      input.addEventListener('input', () => { input.size = Math.max(4, input.value.length) })
+      input.addEventListener('change', () => renameSection(item.id, input))
+      input.addEventListener('keydown', event => { if (event.key === 'Enter') input.blur() })
+      const del = el('button', 'sec-x'); del.type = 'button'; del.setAttribute('aria-label', `Delete ${item.name}`); del.append(empIcon('trash'))
+      del.addEventListener('click', () => deleteSection(item.id))
+      chip.append(input, del)
+      scroller.append(chip)
+    }
+    const add = el('button', 'sec-chip add'); add.type = 'button'; add.append(empIcon('plus-sm'), document.createTextNode('Add'))
+    add.addEventListener('click', addSection)
+    scroller.append(add)
+  } else {
+    const chipFor = (key, label) => {
+      const button = el('button', 'sec-chip'); button.type = 'button'; button.setAttribute('aria-pressed', String(hubSection === key))
+      button.append(document.createTextNode(label), el('em', undefined, String(count(key))))
+      button.addEventListener('click', () => { hubSection = key; hubSelected.clear(); refreshHub(); haptic() })
+      scroller.append(button)
+    }
+    chipFor('all', 'All')
+    for (const item of sections) chipFor(item.id, item.name)
+    if (count('none')) chipFor('none', 'Unassigned')
+  }
+  const manage = el('button', `sec-manage${secEditing ? ' on' : ''}`); manage.type = 'button'
+  manage.setAttribute('aria-label', secEditing ? 'Done editing sections' : 'Edit sections'); manage.setAttribute('aria-pressed', String(secEditing))
+  manage.append(empIcon(secEditing ? 'check' : 'edit'))
+  manage.addEventListener('click', () => { secEditing = !secEditing; renderSectionChips(); haptic() })
+  box.append(scroller, manage)
+}
+// The page under the chips after a change, without rebuilding the chips (that would drop the name being edited).
+function refreshBody() { if (hubPage === 'register') renderRegister(); else renderHubEmployees(); renderHubHero() }
+function renameSection(id, input) {
+  const item = sections.find(entry => entry.id === id), name = input.value.trim()
+  if (!item) return
+  if (!name) { message('A section needs a name.', 3000); input.value = item.name; return }
+  if (sections.some(other => other.id !== id && other.name.toLowerCase() === name.toLowerCase())) { message('Another section already has that name.', 3000); input.value = item.name; return }
+  item.name = name; input.value = name
+  saveSections(); refreshBody()
+}
+function addSection() {
+  let n = 1, name = 'New section'
+  while (sections.some(item => item.name.toLowerCase() === name.toLowerCase())) name = `New section ${++n}`
+  sections.push({ id: `s${Date.now().toString(36)}`, name })
+  saveSections(); renderSectionChips()
+  const last = $('hubSections').querySelector('.sec-chip.editing:last-of-type input')
+  last?.focus(); last?.select()
+  $('hubSections').querySelector('.sec-scroll')?.scrollTo({ left: 99999, behavior: 'smooth' })
+}
+// Deleting a section keeps its people: they become Unassigned (Undo restores everything).
+function deleteSection(id) {
+  const index = sections.findIndex(item => item.id === id)
+  if (index < 0) return
+  const [removed] = sections.splice(index, 1)
+  const moved = employees.list.filter(entry => entry.section === id).map(entry => entry.id)
+  for (const entry of employees.list) if (entry.section === id) delete entry.section
+  saveSections(); persistEmployees()
+  if (hubSection === id) hubSection = 'all'
+  renderSectionChips(); refreshBody(); afterEmployeesChanged(); haptic()
+  undoToast(moved.length ? `${removed.name} deleted · ${moved.length} ${moved.length === 1 ? 'person' : 'people'} now unassigned` : `${removed.name} deleted`, () => {
+    sections.splice(Math.min(index, sections.length), 0, removed)
+    for (const entry of employees.list) if (moved.includes(entry.id)) entry.section = id
+    saveSections(); persistEmployees(); afterEmployeesChanged()
+  })
+}
+function refreshHub() { if (hubPage === 'register') renderRegister(); renderHub() }
+// Edit mode on the Employees page: pick several people, then move them to a section or delete them.
+function updateBulk() {
+  const on = hubEditing && hubPage === 'employees'
+  $('hubBulk').hidden = !on
+  if (!on) return
+  const visible = viewEmployees().filter(entry => !hubQuery.trim() || entry.id.toLowerCase().includes(hubQuery.trim().toLowerCase()) || (entry.name || '').toLowerCase().includes(hubQuery.trim().toLowerCase()))
+  $('hubBulkCount').textContent = hubSelected.size ? `${hubSelected.size} selected` : 'Select people'
+  $('hubBulkAll').textContent = visible.length && visible.every(entry => hubSelected.has(entry.id)) ? 'None' : 'All'
+  $('hubBulkSection').replaceChildren(new Option('Move to…', ''), ...sections.map(item => new Option(item.name, item.id)), new Option('Unassigned', 'none'))
+  $('hubBulkSection').disabled = $('hubBulkDelete').disabled = !hubSelected.size
+}
 function renderHub() {
+  renderHubHero()
+  renderSectionChips()
+  updateBulk()
   if (hubPage === 'employees') renderHubEmployees()
   if (hubPage === 'shifts') renderHubShifts()
   $('hubEdit').classList.toggle('active', hubEditing)
   $('hubEdit').textContent = hubEditing ? 'Done' : 'Edit'
 }
+$('hubSearch').addEventListener('input', () => { hubQuery = $('hubSearch').value; renderHubEmployees() })
 function showHubPage(page, { quiet = false } = {}) {
-  hubPage = page; hubEditing = false
+  hubPage = page; hubEditing = false; hubSelected.clear(); secEditing = false
   for (const [key, title] of Object.entries(hubPages)) {
     $(`hub${key[0].toUpperCase()}${key.slice(1)}`).hidden = key !== page
     if (key === page) { $('hubTitle').textContent = title; $('hubSmallTitle').textContent = title }
@@ -3231,7 +3668,7 @@ function openHub(page = 'employees') {
 }
 for (const tab of document.querySelectorAll('.hub-tabs [data-tab]')) tab.addEventListener('click', () => showHubPage(tab.dataset.tab))
 $('hubClose').addEventListener('click', () => $('attendanceHub').close())
-$('hubEdit').addEventListener('click', () => { hubEditing = !hubEditing; renderHub() })
+$('hubEdit').addEventListener('click', () => { hubEditing = !hubEditing; hubSelected.clear(); renderHub() })
 $('hubAdd').addEventListener('click', () => {
   if (hubPage === 'shifts') { openShiftEdit(); return }
   // A new employee gets the next ID of the series you used last.
@@ -3239,8 +3676,45 @@ $('hubAdd').addEventListener('click', () => {
   openEmpEdit(undefined, { prefill: last ? nextId(splitId(last.id).prefix, new Set(all.map(entry => entry.id))) : '' })
 })
 $('hubScroll').addEventListener('scroll', () => $('attendanceHub').classList.toggle('collapsed', $('hubScroll').scrollTop > 36), { passive: true })
-$('attendanceHub').addEventListener('close', () => { $('managerPin').value = ''; hubEditing = false })
+$('attendanceHub').addEventListener('close', () => { $('managerPin').value = ''; hubEditing = false; hubSelected.clear(); secEditing = false })
 function fillEmployeesSheet() { openHub('employees') }
+$('hubBulkAll').addEventListener('click', () => {
+  const q = hubQuery.trim().toLowerCase()
+  const visible = viewEmployees().filter(entry => !q || entry.id.toLowerCase().includes(q) || (entry.name || '').toLowerCase().includes(q))
+  const all = visible.length && visible.every(entry => hubSelected.has(entry.id))
+  for (const entry of visible) all ? hubSelected.delete(entry.id) : hubSelected.add(entry.id)
+  renderHubEmployees(); updateBulk(); haptic()
+})
+$('hubBulkSection').addEventListener('change', () => {
+  const target = $('hubBulkSection').value
+  if (!target || !hubSelected.size) return
+  const section = target === 'none' ? undefined : target
+  const before = employees.list.filter(entry => hubSelected.has(entry.id)).map(entry => [entry.id, entry.section])
+  for (const entry of employees.list) if (hubSelected.has(entry.id)) { if (section) entry.section = section; else delete entry.section }
+  persistEmployees()
+  const count = before.length
+  hubSelected.clear(); hubEditing = false
+  afterEmployeesChanged(); haptic()
+  undoToast(`${count} moved to ${section ? sectionName(section) : 'Unassigned'}`, () => {
+    for (const [id, old] of before) { const entry = employees.list.find(item => item.id === id); if (entry) { if (old) entry.section = old; else delete entry.section } }
+    persistEmployees(); afterEmployeesChanged()
+  })
+})
+$('hubBulkDelete').addEventListener('click', () => {
+  const ids = [...hubSelected]
+  if (!ids.length) return
+  const removed = ids.map(id => removeEmployee(id)).filter(item => item.removed.id)
+  hubSelected.clear(); hubEditing = false
+  afterEmployeesChanged()
+  undoToast(`${ids.length} deleted`, () => {
+    for (const { removed: entry, index, wasMine } of removed.reverse()) {
+      employees.list.splice(Math.max(0, Math.min(index, employees.list.length)), 0, entry)
+      if (wasMine) employees.me = entry.id
+    }
+    persistEmployees(); afterEmployeesChanged()
+  })
+})
+
 $('employeeFile').addEventListener('change', async () => {
   const fileChosen = $('employeeFile').files?.[0]
   $('employeeFile').value = ''
@@ -3311,31 +3785,39 @@ async function pdfText(fileChosen) {
 function renderRegister() {
   const list = $('registerList')
   list.replaceChildren()
-  $('registerSummary').textContent = register.length ? `${register.length} entries. The newest are first.` : ''
-  if (!register.length) {
+  const rows = viewRegister()
+  $('registerSummary').textContent = rows.length ? `${rows.length} entries${hubSection === 'all' ? '' : ` in ${hubSection === 'none' ? 'Unassigned' : sectionName(hubSection)}`}. The newest are first.` : ''
+  if (!rows.length) {
     const empty = document.createElement('p')
     empty.className = 'register-empty'
     empty.textContent = 'No attendance yet. Photos with an employee ID are added here.'
     list.append(empty)
   }
-  for (const row of register.slice(-300).reverse()) {
+  let lastDay = ''
+  for (const row of rows.slice(-300).reverse()) {
+    const when = new Date(row.time), dayKey = when.toDateString()
+    if (dayKey !== lastDay) {
+      lastDay = dayKey
+      list.append(el('h4', 'reg-day', dayWord(when)))
+    }
     const item = document.createElement('div')
     item.className = 'register-row'
     const time = document.createElement('time')
-    time.textContent = `${row.date} ${row.clock.slice(0, 5)}`
+    time.textContent = row.clock.slice(0, 5)
     const who = document.createElement('strong')
     who.textContent = row.name ? `${row.id} · ${row.name}` : row.id
     const log = document.createElement('span')
     log.className = `log ${row.action}`
     log.textContent = row.action === 'weekoff' ? 'WEEK OFF' : row.action === 'out' ? 'LOG OUT' : 'LOG IN'
     const place = document.createElement('small')
-    place.textContent = row.place || row.address || 'No location'
+    place.textContent = row.action === 'weekoff' ? 'No GPS in Week Off' : (row.place || row.address || 'No location')
     item.append(time, who, log)
-    if (row.status) { const status = document.createElement('em'); status.className = 'status-chip'; status.textContent = row.status; item.append(status) }
+    if (row.status && row.action !== 'weekoff') { const status = document.createElement('em'); status.className = `status-chip${row.status.startsWith('ON TIME') ? ' ok' : ''}`; status.textContent = row.status; item.append(status) }
     item.append(place)
     list.append(item)
   }
-  $('exportRegister').disabled = $('clearRegister').disabled = !register.length
+  $('exportRegister').disabled = !rows.length
+  $('clearRegister').disabled = !register.length
 }
 function toCsv(header, rows) {
   const cell = (value) => {
@@ -3344,11 +3826,14 @@ function toCsv(header, rows) {
   }
   return '\ufeff' + [header, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'
 }
-$('exportRegister').addEventListener('click', () => exportCsv(`GeoZipTag-attendance-${new Date().toISOString().slice(0, 10)}.csv`,
-  ['Date', 'Time', 'Employee ID', 'Name', 'Log', 'Shift', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo'],
-  register.map(row => [row.date, row.clock, row.id, row.name, logWord(row.action),
-    row.shift ? `${timeLabel(row.shift.split('-')[0])} – ${timeLabel(row.shift.split('-')[1])}` : '', row.status,
-    row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), row.file])))
+$('exportRegister').addEventListener('click', () => {
+  const label = hubSection === 'all' ? 'all' : hubSection === 'none' ? 'unassigned' : sectionName(hubSection).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'section'
+  exportCsv(`GeoZipTag-attendance${hubSection === 'all' ? '' : `-${label}`}-${new Date().toISOString().slice(0, 10)}.csv`,
+    ['Date', 'Time', 'Employee ID', 'Name', 'Section', 'Log', 'Shift', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo'],
+    viewRegister().map(row => [row.date, row.clock, row.id, row.name, sectionName(row.section), logWord(row.action),
+      row.shift ? `${timeLabel(row.shift.split('-')[0])} – ${timeLabel(row.shift.split('-')[1])}` : '', row.status,
+      row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), row.file]))
+})
 async function exportCsv(name, header, rows) {
   const csv = toCsv(header, rows)
   if (typeof android?.exportText === 'function') {

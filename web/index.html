@@ -58,7 +58,7 @@
   <symbol id="i-position" viewBox="0 0 24 24"><rect x="4.5" y="3" width="15" height="18" rx="2"/><path d="M7.5 16.5h9"/></symbol>
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2.1-2.5 3.7M12 17h.01"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 8.5V13l3 2M5 5.5 3 7.5M19 5.5l2 2"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.4 2"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16z"/><path d="m14 6 4 4"/></symbol>
   <symbol id="i-plus-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -372,6 +372,16 @@
       </button>
     </div>
   </section>
+  <section id="proGroup" class="settings-group" aria-labelledby="settingsPro" hidden>
+    <h3 id="settingsPro">Pro</h3>
+    <div class="settings-list">
+      <button id="proRow" class="setting-row setting-link" type="button" data-open="redeemSheet">
+        <svg class="icon row-icon" aria-hidden="true"><use href="#i-star"/></svg>
+        <span class="row-text"><strong>Redeem code</strong><small id="proSummary">Enter a code to turn ads off</small></span>
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+      </button>
+    </div>
+  </section>
   <section id="updatesGroup" class="settings-group" aria-labelledby="settingsUpdates" hidden>
     <h3 id="settingsUpdates">App updates</h3>
     <div class="settings-list">
@@ -402,8 +412,14 @@
     </div>
   </header>
   <div id="hubScroll" class="hub-scroll">
-    <h1 id="hubTitle" class="hub-title">Employees</h1>
+    <div class="hub-hero">
+      <h1 id="hubTitle" class="hub-title">Employees</h1>
+      <p id="hubSubtitle" class="hub-subtitle"></p>
+      <div id="hubStats" class="hub-stats"></div>
+    </div>
+    <div id="hubSections" class="section-chips" role="group" aria-label="Sections" hidden></div>
     <section id="hubEmployees" class="hub-page">
+      <label id="hubSearchRow" class="hub-search" hidden><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="hubSearch" type="search" placeholder="Search ID or name" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Search employees"></label>
       <div id="hubEmpList"></div>
       <div class="sheet-actions emp-actions">
         <label class="file-button" for="employeeFile">Import file</label>
@@ -456,6 +472,12 @@
   </div>
     </section>
   </div>
+  <div id="hubBulk" class="hub-bulk" hidden>
+    <span id="hubBulkCount">Select people</span>
+    <button id="hubBulkAll" type="button">All</button>
+    <select id="hubBulkSection" aria-label="Move the selected people to a section"></select>
+    <button id="hubBulkDelete" type="button" class="danger">Delete</button>
+  </div>
   <nav class="hub-tabs" aria-label="Attendance pages">
     <span id="hubHighlight" aria-hidden="true"></span>
     <button type="button" data-tab="employees" aria-selected="true"><svg class="icon" aria-hidden="true"><use href="#i-person"/></svg><span>Employees</span></button>
@@ -475,6 +497,7 @@
     <div class="card">
       <label class="row"><span>Employee ID</span><input id="eeId" type="text" maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="ID"></label>
       <label class="row"><span>Name</span><input id="eeName" type="text" maxlength="60" autocomplete="off" placeholder="Add name"></label>
+      <label class="row"><span>Section</span><select id="eeSection" aria-label="Section"></select></label>
     </div>
     <div class="card" id="eePassportCard">
       <div class="row stack"><span>Passport photo</span>
@@ -592,6 +615,18 @@
   </div>
 </dialog>
 
+<dialog id="redeemSheet" aria-labelledby="redeemTitle" autofocus>
+  <div class="sheet-head"><h2 id="redeemTitle">Redeem code</h2><form method="dialog"><button class="sheet-done">Done</button></form></div>
+  <form id="redeemForm" class="settings-group" autocomplete="off">
+    <p class="hint">Have a Pro code or trial code from SoHum? Enter it to turn off the banner ad. The camera and everything else work the same with or without it.</p>
+    <label class="field"><span>Code</span><input id="redeemCode" type="text" maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. HQ7K-M2WD"></label>
+    <div class="sheet-actions stacked">
+      <button id="redeemButton" class="primary" type="submit">Redeem</button>
+    </div>
+    <p id="redeemStatus" class="hint" role="status"></p>
+  </form>
+</dialog>
+
 <dialog id="privacySheet" class="info-sheet" aria-labelledby="privacyTitle" autofocus>
   <div class="sheet-head"><h2 id="privacyTitle">Privacy policy</h2><form method="dialog"><button class="sheet-done">Done</button></form></div>
   <div class="info-text">
@@ -604,6 +639,8 @@
     <p>Employee IDs and the attendance register stay on your phone. Only if you join a team, each entry (ID, name, log in or out, time, place and a small copy of the photo) is also sent to that team's shared register, which only the manager PIN can open. Leave the team to stop.</p>
     <h3>Ads</h3>
     <p>The Android and iPhone apps show a small banner ad from Google AdMob in the photo view, never on the camera screen. Google may use your phone's advertising ID to show it. Your photos, location and attendance are never shared with the ad network.</p>
+    <h3>Pro codes</h3>
+    <p>If you redeem a Pro or trial code, the app makes a random install ID (not your name, phone, location, advertising ID or contact detail) and sends it to SoHum with the code you typed, and about once a day to check that your Pro is still on. SoHum keeps the code you redeemed and when, nothing else. A valid code or Pro plan only turns the banner ad off.</p>
     <h3>Reports</h3>
     <p>Reports, logos and notes are made on your phone and are not uploaded anywhere.</p>
     <h3>Updates</h3>
