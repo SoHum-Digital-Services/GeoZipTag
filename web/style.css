@@ -1440,3 +1440,6 @@ dialog .sec-chip.editing input:focus { outline: none; }
 #teamSectionFilter { width: 100%; margin: 0 0 .5rem; } #teamSectionFilter[hidden] { display: none; }
 
 .group-list { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+
+/* Employee picker: a shorter wheel (four rows) so there is less empty space above the first entry. (height - one row) / 2 = padding keeps the selected row centred. */
+.wheel3 .wheel { height: 176px; padding: 66px 0; }
