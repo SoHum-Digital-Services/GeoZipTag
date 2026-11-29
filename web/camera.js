@@ -2601,7 +2601,8 @@ function recordAttendance(attendance, { date, snapshot, address, file, photo }) 
     place: snapshot ? placeHeading(snapshot, address) : '', address: address ? fullAddress(address) : '',
     lat: snapshot?.lat, lon: snapshot?.lon, file,
     shift: (() => { const person = allEmployees().find(entry => entry.id === attendance.id), shift = person && effective(person, date).shift; return shift ? `${shift.start}-${shift.end}` : '' })(),
-    status: attendance.status?.label || '', source: attendance.source
+    status: attendance.status?.label || '', source: attendance.source,
+    section: allEmployees().find(entry => entry.id === attendance.id)?.section || ''
   }
   register.push(row)
   const queued = queueForTeam(row, photo)
@@ -2954,6 +2955,17 @@ for (const button of $('sourceChoice').querySelectorAll('[data-source]')) {
   })
 }
 
+// Sections: the departments or registers of one institution (for example Regular, Temple and Outsourcing staff).
+// Names are editable and sections can be added or deleted; an employee belongs to one section or to none.
+const sectionKey = 'geoziptagSections'
+const DEFAULT_SECTIONS = [{ id: 'regular', name: 'Regular Staff' }, { id: 'temple', name: 'Temple Staff' }, { id: 'outsourcing', name: 'Outsourcing Staff' }]
+let sections = loadJson(sectionKey, null)
+const saveSections = () => { try { localStorage.setItem(sectionKey, JSON.stringify(sections)) } catch {} }
+if (!Array.isArray(sections)) { sections = DEFAULT_SECTIONS.map(item => ({ ...item })); saveSections() }
+const sectionName = (id) => sections.find(item => item.id === id)?.name || ''
+const sectionOf = (entry) => entry && sections.some(item => item.id === entry.section) ? entry.section : ''   // '' = Unassigned
+const rowSection = (row) => sections.some(item => item.id === row.section) ? row.section : ''
+
 // Shifts: named, with a start and end time (an end before the start means it runs past midnight).
 const shiftKey = 'geoziptagShifts'
 let shifts = loadJson(shiftKey, [])
@@ -3201,6 +3213,12 @@ function openEmpEdit(entry, { prefill = '' } = {}) {
   $('empEditTitle').textContent = isNew ? 'New Employee' : 'Edit Employee'
   $('eeId').value = entry?.id || prefill
   $('eeName').value = entry?.name || ''
+  $('eeSection').replaceChildren(new Option('Unassigned', ''), ...sections.map(item => new Option(item.name, item.id)))
+  {
+    // New people join the section of the series they continue (same ID prefix), else the section being viewed.
+    const series = prefill ? allEmployees().filter(other => splitId(other.id).prefix === splitId(prefill).prefix).map(sectionOf).filter(Boolean).pop() : ''
+    $('eeSection').value = entry ? sectionOf(entry) : series || (hubSection !== 'all' && hubSection !== 'none' ? hubSection : '')
+  }
   $('eeActive').checked = entry?.active !== false
   $('eeMine').checked = !!entry && employees.me === entry.id
   $('eeDelete').hidden = isNew
@@ -3233,7 +3251,7 @@ $('eeSave').addEventListener('click', () => {
   if ((!orig || id !== orig.id) && allEmployees().some(other => other.id === id)) { message(`${id} is already in the list.`, 3500); $('eeId').focus(); return }
   const shift = editState.shift && !editState.shift.id ? { ...editState.shift, ...empTimes.get() } : editState.shift
   const rot = editState.roster, rotating = rot.on && rot.steps.length
-  const patch = { id, name, off: rotating ? undefined : [...editState.off].sort(), shift: rotating ? undefined : shift, active: $('eeActive').checked ? undefined : false,
+  const patch = { id, name, section: $('eeSection').value || undefined, off: rotating ? undefined : [...editState.off].sort(), shift: rotating ? undefined : shift, active: $('eeActive').checked ? undefined : false,
     roster: rotating ? { every: rot.every, from: rot.from, steps: rot.steps.map(step => tidy({ ...step })) } : undefined }
   if (editState.orig) {
     updateEmployee(orig.id, { ...patch, off: patch.off?.length ? patch.off : undefined })
@@ -3318,7 +3336,8 @@ $('seDelete').addEventListener('click', () => {
 
 // ---- The Attendance area ----
 const hubPages = { employees: 'Employees', shifts: 'Shifts', register: 'Register', team: 'Team' }
-let hubPage = 'employees', hubEditing = false
+let hubPage = 'employees', hubEditing = false, hubSection = 'all'
+const hubSelected = new Set()
 function hubGroupHeading(text) {
   const heading = document.createElement('h4'); heading.className = 'hub-section'; heading.textContent = text; return heading
 }
@@ -3395,25 +3414,28 @@ function renderHubEmployees() {
     return
   }
   const q = hubQuery.trim().toLowerCase()
-  const shown = q ? all.filter(entry => entry.id.toLowerCase().includes(q) || (entry.name || '').toLowerCase().includes(q)) : all
-  if (!shown.length) { box.append(el('p', 'hint hub-empty', `No one matches "${hubQuery.trim()}".`)); return }
+  const inView = all.filter(entry => inSection(hubSection, sectionOf(entry)))
+  const shown = q ? inView.filter(entry => entry.id.toLowerCase().includes(q) || (entry.name || '').toLowerCase().includes(q)) : inView
+  if (!shown.length) { box.append(el('p', 'hint hub-empty', q ? `No one matches "${hubQuery.trim()}".` : hubSection === 'all' ? 'No employees yet.' : 'No one in this section yet. Open a person and choose this section, or use Edit to move several at once.')); return }
+  // Groups follow the sections (then Unassigned); with no sections they follow the ID prefix, as before.
+  const keyOf = (entry) => sections.length ? (sectionOf(entry) || 'none') : splitId(entry.id).prefix
   const groups = new Map()
-  for (const entry of shown) {
-    const key = splitId(entry.id).prefix
-    if (!groups.has(key)) groups.set(key, [])
-    groups.get(key).push(entry)
-  }
-  for (const [prefix, entries] of groups) {
-    if (groups.size > 1 || prefix) {
+  if (sections.length) for (const item of sections) groups.set(item.id, [])
+  for (const entry of shown) { const key = keyOf(entry); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(entry) }
+  for (const [key, entries] of [...groups]) {
+    if (!entries.length) { groups.delete(key); continue }
+    if (hubSection === 'all' && (groups.size > 1 || key)) {
       const heading = el('h4', 'hub-section')
-      heading.append(el('span', undefined, prefix || 'IDs'), el('em', undefined, String(entries.length)))
+      heading.append(el('span', undefined, sections.length ? (key === 'none' ? 'Unassigned' : sectionName(key)) : (key || 'IDs')), el('em', undefined, String(entries.length)))
       box.append(heading)
     }
     const list = el('div', 'alarm-list')
     for (const entry of entries) {
       const eff = effective(entry, now), active = entry.active !== false
-      const row = el('div', `alarm-row${active ? '' : ' dim'}`)
+      const selecting = hubEditing
+      const row = el('div', `alarm-row${active ? '' : ' dim'}${selecting ? ' selecting' : ''}${hubSelected.has(entry.id) ? ' selected' : ''}`)
       const main = el('div', 'alarm-content emp-card')
+      if (selecting) { const mark = el('span', 'sel'); mark.setAttribute('aria-hidden', 'true'); main.append(mark) }
       const avatar = el('span', 'avatar', initialsOf(entry)); avatar.style.setProperty('--avatar', avatarColor(entry.id)); avatar.setAttribute('aria-hidden', 'true')
       const text = el('div', 'emp-text')
       const top = el('div', 'emp-top')
@@ -3438,8 +3460,12 @@ function renderHubEmployees() {
       main.append(avatar, text, wrap)
       const del = el('button', 'row-delete', 'Delete'); del.type = 'button'
       row.append(main, del)
-      row.addEventListener('click', event => { if (event.target.closest('.switch-wrap, .row-delete') || row.dataset.swiped) return; openEmpEdit(entry) })
-      swipeRow(row, () => deleteWithUndo(entry.id))
+      row.addEventListener('click', event => {
+        if (event.target.closest('.switch-wrap, .row-delete') || row.dataset.swiped) return
+        if (selecting) { hubSelected.has(entry.id) ? hubSelected.delete(entry.id) : hubSelected.add(entry.id); row.classList.toggle('selected', hubSelected.has(entry.id)); updateBulk(); haptic(); return }
+        openEmpEdit(entry)
+      })
+      if (!selecting) swipeRow(row, () => deleteWithUndo(entry.id))
       list.append(row)
     }
     box.append(list)
@@ -3501,7 +3527,7 @@ function renderHubHero() {
   stats.replaceChildren()
   const stat = (n, label, tone) => { const box = el('span', `stat${tone ? ` ${tone}` : ''}`); box.append(el('b', undefined, String(n)), el('small', undefined, label)); stats.append(box) }
   if (hubPage === 'employees') {
-    const all = allEmployees(), active = all.filter(entry => entry.active !== false)
+    const all = viewEmployees(), active = all.filter(entry => entry.active !== false)
     stat(all.length, all.length === 1 ? 'person' : 'people')
     stat(active.length, 'active', 'green')
     stat(active.filter(entry => effective(entry, now).off?.includes(now.getDay())).length, 'off today', 'blue')
@@ -3509,14 +3535,52 @@ function renderHubHero() {
     stat(shifts.length, shifts.length === 1 ? 'shift' : 'shifts')
     stat(employees.list.filter(person => person.shift || person.roster?.steps?.length).length, 'assigned', 'gold')
   } else if (hubPage === 'register') {
-    const today = register.filter(row => new Date(row.time).toDateString() === now.toDateString())
+    const today = viewRegister().filter(row => new Date(row.time).toDateString() === now.toDateString())
     stat(today.filter(row => row.action === 'in').length, 'in today', 'green')
     stat(today.filter(row => row.action === 'out').length, 'out today', 'gold')
     stat(today.filter(row => row.action === 'weekoff').length, 'week off', 'blue')
   }
 }
+const inSection = (key, value) => key === 'all' || (value || 'none') === key
+const viewEmployees = () => allEmployees().filter(entry => inSection(hubSection, sectionOf(entry)))
+const viewRegister = () => register.filter(row => inSection(hubSection, rowSection(row)))
+function renderSectionChips() {
+  const box = $('hubSections'), show = hubPage === 'employees' || hubPage === 'register'
+  box.hidden = !show
+  if (!show) return
+  box.replaceChildren()
+  const scroller = el('div', 'sec-scroll')
+  const count = (key) => hubPage === 'employees' ? allEmployees().filter(entry => inSection(key, sectionOf(entry))).length : register.filter(row => inSection(key, rowSection(row))).length
+  const add = (key, label) => {
+    const button = el('button', 'sec-chip'); button.type = 'button'; button.setAttribute('aria-pressed', String(hubSection === key))
+    button.append(document.createTextNode(label), el('em', undefined, String(count(key))))
+    button.addEventListener('click', () => { hubSection = key; hubSelected.clear(); refreshHub(); haptic() })
+    scroller.append(button)
+  }
+  if (hubSection !== 'all' && hubSection !== 'none' && !sections.some(item => item.id === hubSection)) hubSection = 'all'
+  add('all', 'All')
+  for (const item of sections) add(item.id, item.name)
+  if (count('none')) add('none', 'Unassigned')
+  const manage = el('button', 'sec-manage'); manage.type = 'button'; manage.setAttribute('aria-label', 'Edit sections'); manage.append(empIcon('edit'), document.createTextNode('Sections'))
+  manage.addEventListener('click', openSectionsEdit)
+  box.append(scroller, manage)
+}
+function refreshHub() { if (hubPage === 'register') renderRegister(); renderHub() }
+// Edit mode on the Employees page: pick several people, then move them to a section or delete them.
+function updateBulk() {
+  const on = hubEditing && hubPage === 'employees'
+  $('hubBulk').hidden = !on
+  if (!on) return
+  const visible = viewEmployees().filter(entry => !hubQuery.trim() || entry.id.toLowerCase().includes(hubQuery.trim().toLowerCase()) || (entry.name || '').toLowerCase().includes(hubQuery.trim().toLowerCase()))
+  $('hubBulkCount').textContent = hubSelected.size ? `${hubSelected.size} selected` : 'Select people'
+  $('hubBulkAll').textContent = visible.length && visible.every(entry => hubSelected.has(entry.id)) ? 'None' : 'All'
+  $('hubBulkSection').replaceChildren(new Option('Move to…', ''), ...sections.map(item => new Option(item.name, item.id)), new Option('Unassigned', 'none'))
+  $('hubBulkSection').disabled = $('hubBulkDelete').disabled = !hubSelected.size
+}
 function renderHub() {
   renderHubHero()
+  renderSectionChips()
+  updateBulk()
   if (hubPage === 'employees') renderHubEmployees()
   if (hubPage === 'shifts') renderHubShifts()
   $('hubEdit').classList.toggle('active', hubEditing)
@@ -3524,7 +3588,7 @@ function renderHub() {
 }
 $('hubSearch').addEventListener('input', () => { hubQuery = $('hubSearch').value; renderHubEmployees() })
 function showHubPage(page, { quiet = false } = {}) {
-  hubPage = page; hubEditing = false
+  hubPage = page; hubEditing = false; hubSelected.clear()
   for (const [key, title] of Object.entries(hubPages)) {
     $(`hub${key[0].toUpperCase()}${key.slice(1)}`).hidden = key !== page
     if (key === page) { $('hubTitle').textContent = title; $('hubSmallTitle').textContent = title }
@@ -3548,7 +3612,7 @@ function openHub(page = 'employees') {
 }
 for (const tab of document.querySelectorAll('.hub-tabs [data-tab]')) tab.addEventListener('click', () => showHubPage(tab.dataset.tab))
 $('hubClose').addEventListener('click', () => $('attendanceHub').close())
-$('hubEdit').addEventListener('click', () => { hubEditing = !hubEditing; renderHub() })
+$('hubEdit').addEventListener('click', () => { hubEditing = !hubEditing; hubSelected.clear(); renderHub() })
 $('hubAdd').addEventListener('click', () => {
   if (hubPage === 'shifts') { openShiftEdit(); return }
   // A new employee gets the next ID of the series you used last.
@@ -3556,8 +3620,91 @@ $('hubAdd').addEventListener('click', () => {
   openEmpEdit(undefined, { prefill: last ? nextId(splitId(last.id).prefix, new Set(all.map(entry => entry.id))) : '' })
 })
 $('hubScroll').addEventListener('scroll', () => $('attendanceHub').classList.toggle('collapsed', $('hubScroll').scrollTop > 36), { passive: true })
-$('attendanceHub').addEventListener('close', () => { $('managerPin').value = ''; hubEditing = false })
+$('attendanceHub').addEventListener('close', () => { $('managerPin').value = ''; hubEditing = false; hubSelected.clear() })
 function fillEmployeesSheet() { openHub('employees') }
+$('hubBulkAll').addEventListener('click', () => {
+  const q = hubQuery.trim().toLowerCase()
+  const visible = viewEmployees().filter(entry => !q || entry.id.toLowerCase().includes(q) || (entry.name || '').toLowerCase().includes(q))
+  const all = visible.length && visible.every(entry => hubSelected.has(entry.id))
+  for (const entry of visible) all ? hubSelected.delete(entry.id) : hubSelected.add(entry.id)
+  renderHubEmployees(); updateBulk(); haptic()
+})
+$('hubBulkSection').addEventListener('change', () => {
+  const target = $('hubBulkSection').value
+  if (!target || !hubSelected.size) return
+  const section = target === 'none' ? undefined : target
+  const before = employees.list.filter(entry => hubSelected.has(entry.id)).map(entry => [entry.id, entry.section])
+  for (const entry of employees.list) if (hubSelected.has(entry.id)) { if (section) entry.section = section; else delete entry.section }
+  persistEmployees()
+  const count = before.length
+  hubSelected.clear(); hubEditing = false
+  afterEmployeesChanged(); haptic()
+  undoToast(`${count} moved to ${section ? sectionName(section) : 'Unassigned'}`, () => {
+    for (const [id, old] of before) { const entry = employees.list.find(item => item.id === id); if (entry) { if (old) entry.section = old; else delete entry.section } }
+    persistEmployees(); afterEmployeesChanged()
+  })
+})
+$('hubBulkDelete').addEventListener('click', () => {
+  const ids = [...hubSelected]
+  if (!ids.length) return
+  const removed = ids.map(id => removeEmployee(id)).filter(item => item.removed.id)
+  hubSelected.clear(); hubEditing = false
+  afterEmployeesChanged()
+  undoToast(`${ids.length} deleted`, () => {
+    for (const { removed: entry, index, wasMine } of removed.reverse()) {
+      employees.list.splice(Math.max(0, Math.min(index, employees.list.length)), 0, entry)
+      if (wasMine) employees.me = entry.id
+    }
+    persistEmployees(); afterEmployeesChanged()
+  })
+})
+
+// ---- The Sections editor: rename, add and delete sections (employees of a deleted section become Unassigned) ----
+let secDraft = []
+function openSectionsEdit() {
+  secDraft = sections.map(item => ({ id: item.id, name: item.name }))
+  drawSecRows()
+  $('sectionsEdit').showModal()
+  $('sectionsEdit').querySelector('.hub-body').scrollTop = 0
+}
+function drawSecRows(focusLast = false) {
+  const box = $('secList')
+  box.replaceChildren()
+  if (!secDraft.length) box.append(el('p', 'hint hub-empty', 'No sections. Everyone is shown in one list. Tap Add section to create one.'))
+  secDraft.forEach((item, index) => {
+    const row = el('div', 'row sec-row')
+    const input = el('input'); input.type = 'text'; input.maxLength = 40; input.value = item.name; input.placeholder = 'Section name'; input.setAttribute('aria-label', 'Section name')
+    input.addEventListener('input', () => { item.name = input.value })
+    const people = item.id ? employees.list.filter(entry => entry.section === item.id).length : 0
+    const count = el('span', 'sec-count', `${people} ${people === 1 ? 'person' : 'people'}`)
+    const del = el('button', 'sec-del'); del.type = 'button'; del.setAttribute('aria-label', `Delete ${item.name || 'section'}`); del.append(empIcon('trash'))
+    del.addEventListener('click', () => { secDraft.splice(index, 1); drawSecRows(); haptic() })
+    row.append(input, count, del)
+    box.append(row)
+  })
+  if (focusLast) box.lastElementChild?.querySelector('input')?.focus()
+}
+$('secAdd').addEventListener('click', () => { secDraft.push({ name: '' }); drawSecRows(true) })
+$('secCancel').addEventListener('click', () => $('sectionsEdit').close())
+$('secSave').addEventListener('click', () => {
+  const names = secDraft.map(item => item.name.trim())
+  if (names.some(name => !name)) { message('Give every section a name, or delete the empty one.', 3500); return }
+  if (new Set(names.map(name => name.toLowerCase())).size !== names.length) { message('Two sections have the same name.', 3500); return }
+  const before = { sections: sections.map(item => ({ ...item })), assigned: employees.list.filter(entry => entry.section).map(entry => [entry.id, entry.section]) }
+  const kept = new Set(secDraft.filter(item => item.id).map(item => item.id))
+  sections = secDraft.map((item, index) => ({ id: item.id || `s${Date.now().toString(36)}${index}`, name: item.name.trim() }))
+  let moved = 0
+  for (const entry of employees.list) if (entry.section && !kept.has(entry.section)) { delete entry.section; moved++ }
+  saveSections(); persistEmployees()
+  $('sectionsEdit').close()
+  afterEmployeesChanged()
+  undoToast(moved ? `Sections saved · ${moved} ${moved === 1 ? 'person' : 'people'} now unassigned` : 'Sections saved', () => {
+    sections = before.sections
+    for (const entry of employees.list) delete entry.section
+    for (const [id, section] of before.assigned) { const entry = employees.list.find(item => item.id === id); if (entry) entry.section = section }
+    saveSections(); persistEmployees(); afterEmployeesChanged()
+  })
+})
 $('employeeFile').addEventListener('change', async () => {
   const fileChosen = $('employeeFile').files?.[0]
   $('employeeFile').value = ''
@@ -3628,15 +3775,16 @@ async function pdfText(fileChosen) {
 function renderRegister() {
   const list = $('registerList')
   list.replaceChildren()
-  $('registerSummary').textContent = register.length ? `${register.length} entries. The newest are first.` : ''
-  if (!register.length) {
+  const rows = viewRegister()
+  $('registerSummary').textContent = rows.length ? `${rows.length} entries${hubSection === 'all' ? '' : ` in ${hubSection === 'none' ? 'Unassigned' : sectionName(hubSection)}`}. The newest are first.` : ''
+  if (!rows.length) {
     const empty = document.createElement('p')
     empty.className = 'register-empty'
     empty.textContent = 'No attendance yet. Photos with an employee ID are added here.'
     list.append(empty)
   }
   let lastDay = ''
-  for (const row of register.slice(-300).reverse()) {
+  for (const row of rows.slice(-300).reverse()) {
     const when = new Date(row.time), dayKey = when.toDateString()
     if (dayKey !== lastDay) {
       lastDay = dayKey
@@ -3658,7 +3806,8 @@ function renderRegister() {
     item.append(place)
     list.append(item)
   }
-  $('exportRegister').disabled = $('clearRegister').disabled = !register.length
+  $('exportRegister').disabled = !rows.length
+  $('clearRegister').disabled = !register.length
 }
 function toCsv(header, rows) {
   const cell = (value) => {
@@ -3667,11 +3816,14 @@ function toCsv(header, rows) {
   }
   return '\ufeff' + [header, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'
 }
-$('exportRegister').addEventListener('click', () => exportCsv(`GeoZipTag-attendance-${new Date().toISOString().slice(0, 10)}.csv`,
-  ['Date', 'Time', 'Employee ID', 'Name', 'Log', 'Shift', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo'],
-  register.map(row => [row.date, row.clock, row.id, row.name, logWord(row.action),
-    row.shift ? `${timeLabel(row.shift.split('-')[0])} – ${timeLabel(row.shift.split('-')[1])}` : '', row.status,
-    row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), row.file])))
+$('exportRegister').addEventListener('click', () => {
+  const label = hubSection === 'all' ? 'all' : hubSection === 'none' ? 'unassigned' : sectionName(hubSection).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'section'
+  exportCsv(`GeoZipTag-attendance${hubSection === 'all' ? '' : `-${label}`}-${new Date().toISOString().slice(0, 10)}.csv`,
+    ['Date', 'Time', 'Employee ID', 'Name', 'Section', 'Log', 'Shift', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo'],
+    viewRegister().map(row => [row.date, row.clock, row.id, row.name, sectionName(row.section), logWord(row.action),
+      row.shift ? `${timeLabel(row.shift.split('-')[0])} – ${timeLabel(row.shift.split('-')[1])}` : '', row.status,
+      row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), row.file]))
+})
 async function exportCsv(name, header, rows) {
   const csv = toCsv(header, rows)
   if (typeof android?.exportText === 'function') {
