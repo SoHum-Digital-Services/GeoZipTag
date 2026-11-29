@@ -183,7 +183,7 @@ let lastTimings = [], nativeShotAt   // [step, ms since the shutter] for the las
 function showTimings() {
   const line = $('photoTimings')
   if (!line || !lastTimings.length) return
-  const names = { shot: 'photo taken', loaded: 'loaded', draw: 'drawn', place: 'address', fonts: 'fonts', stamp: 'stamped', encode: 'encoded', thumbnail: 'thumbnail', saved: 'saved' }
+  const names = { shot: 'photo taken', loaded: 'loaded', overlay: 'stamp sent', composed: 'stamped on phone', fallback: 'fallback', draw: 'drawn', place: 'address', fonts: 'fonts', stamp: 'stamped', encode: 'encoded', thumbnail: 'thumbnail', saved: 'saved' }
   line.textContent = 'Last photo: ' + lastTimings.map(([step, ms]) => `${names[step] || step} ${(ms / 1000).toFixed(1)} s`).join(' · ')
   line.hidden = false
 }
@@ -253,7 +253,9 @@ window.onNativeCamera = (state) => {
   nativeOpen = undefined
   done?.(state)
 }
-window.onNativePhoto = (id, ok) => nativePhotos.get(id)?.(ok)
+window.onNativePhoto = (id, ok, width, height) => nativePhotos.get(id)?.(ok, width, height)
+const stampedWaiters = new Map()
+window.onStampedPhoto = (id, ok) => stampedWaiters.get(id)?.(ok)   // the Android app has stamped a photo (or could not)
 window.onNativeCameraFrame = () => { nativeFrameSeen = true }   // the first preview frame has arrived
 
 function openNativeCamera(nextFacing) {
@@ -318,21 +320,29 @@ function endScreenFlash() {
   $('screenFlash').hidden = true
   try { nativeHost.setScreenBrightness(-1) } catch {}
 }
+const phoneStamping = () => typeof android !== 'undefined' && typeof android?.composePhoto === 'function' && !preferences.keepOriginal
+function loadNativePhoto(id) {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('photo unavailable'))
+    image.src = `native-photo/${id}.jpg`
+  })
+}
 function takeNativePhoto() {
   return new Promise((resolve, reject) => {
     const id = `photo${Date.now()}x${++nativePhotoCount}`
     const timer = setTimeout(() => { nativePhotos.delete(id); reject(new Error('timeout')) }, 20000)
     // Standard quality keeps at most 2560 px after the crop; 3420 px covers the 1:1 and 4:3 crops of a 3:4 photo.
     if (/iPhone|iPad|iPod/.test(navigator.userAgent)) nativeHost.cameraSet(JSON.stringify({ maxSide: preferences.quality === 'standard' ? 3420 : 0 }))
-    nativePhotos.set(id, (ok) => {
+    nativePhotos.set(id, (ok, width, height) => {
       clearTimeout(timer)
       nativePhotos.delete(id)
       nativeShotAt = performance.now()
       if (!ok) { reject(new Error('capture failed')); return }
-      const image = new Image()
-      image.onload = () => resolve(image)
-      image.onerror = () => reject(new Error('photo unavailable'))
-      image.src = `native-photo/${id}.jpg`
+      // Newer Android apps stamp the photo themselves: the page then never loads the 12 MP picture, it only needs its size.
+      if (phoneStamping() && width > 0 && height > 0) { resolve({ native: true, id, width, height }); return }
+      loadNativePhoto(id).then(resolve, reject)
     })
     nativeHost.cameraCapture(id)
   })
@@ -1426,9 +1436,14 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
     ctx.fillText('GeoZiptag', markX, tabTop + tabHeight / 2)
   }
   ctx.restore()
-  return position === 'top'
+  const edges = position === 'top'
     ? { top: top * unit, bottom: (top + panelHeight + tabHeight) * unit }
     : { top: (top - tabHeight) * unit, bottom: (top + panelHeight) * unit }
+  // The strip of the picture the stamp (card, tab, people box and their shadows) can touch.
+  edges.band = position === 'top'
+    ? { top: 0, bottom: Math.min(canvas.height, (top + panelHeight + tabHeight + boxSpace + 24) * unit) }
+    : { top: Math.max(0, (top - tabHeight - 24) * unit), bottom: canvas.height }
+  return edges
 }
 
 function resetLiveControls() {
@@ -2488,7 +2503,7 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
   const live = source === video
   if (live) fireFlash()
   if (!live) message('Stamping photo…')
-  let canvas
+  let canvas, picture, phoneShot
   const t0 = performance.now(), mark = (label) => { lastTimings.push([label, Math.round(performance.now() - t0)]); showTimings() }
   lastTimings = []
   nativeShotAt = undefined
@@ -2497,27 +2512,28 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     if (live && stream?.native) {
       const screenLit = await lightScreenIfNeeded()
       try { source = await takeNativePhoto() } finally { if (screenLit) endScreenFlash() }   // full-quality photo from the phone's camera
-      imageFile = true
+      if (source.native) phoneShot = source   // the Android app will put the stamp on it
+      imageFile = !phoneShot
       if (nativeShotAt) lastTimings.push(['shot', Math.round(nativeShotAt - t0)])
       mark('loaded')
     }
-    const sourceWidth = imageFile ? source.naturalWidth : source.videoWidth
-    const sourceHeight = imageFile ? source.naturalHeight : source.videoHeight
+    const sourceWidth = phoneShot ? phoneShot.width : imageFile ? source.naturalWidth : source.videoWidth
+    const sourceHeight = phoneShot ? phoneShot.height : imageFile ? source.naturalHeight : source.videoHeight
     if (!sourceWidth || !sourceHeight) throw new Error('No image frame')
     // Camera photos are cut to the chosen photo shape (the centre, as the live view shows it).
     const crop = live ? cropToShape(sourceWidth, sourceHeight) : { x: 0, y: 0, width: sourceWidth, height: sourceHeight }
     // Standard quality: at most 2560 pixels on the long side (about 1 MB), for quick sharing.
     let fit = preferences.quality === 'standard' ? Math.min(1, 2560 / Math.max(crop.width, crop.height)) : 1
-    fit = Math.min(fit, speedFit(crop.width * crop.height))   // a slow phone gets a smaller picture, so stamping stays quick
+    fit = Math.min(fit, speedFit(crop.width * crop.height, phoneShot ? 'phone' : 'page'))   // a slow phone gets a smaller picture, so stamping stays quick
     canvas = document.createElement('canvas')
     canvas.width = Math.round(crop.width * fit)
     canvas.height = Math.round(crop.height * fit)
-    const context = canvas.getContext('2d', { alpha: false })
+    const context = canvas.getContext('2d', { alpha: !!phoneShot })   // with the phone stamping, this canvas only carries the stamp
     if (!context) throw new Error('out of memory')
     // Mirror (Camera settings): front-camera photos saved as seen in the preview.
     const mirrored = live && facing === 'user' && preferences.mirrorFront
     if (mirrored) context.setTransform(-1, 0, 0, 1, canvas.width, 0)
-    context.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height)
+    if (!phoneShot) context.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height)
     if (mirrored) context.setTransform(1, 0, 0, 1, 0, 0)
     mark('draw')
     const original = preferences.keepOriginal ? await exportJpeg(canvas) : undefined
@@ -2526,10 +2542,30 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     await stampFonts
     mark('fonts')
     const attendance = live || phoneMode || withAttendance ? currentAttendance() : undefined
-    drawStamp(canvas, { snapshot, date, picked, address, map, attendance })
+    const edges = drawStamp(canvas, { snapshot, date, picked, address, map, attendance })
     mark('stamp')
-    if (live && preferences.reviewAfter) showEarlyPreview(canvas)
-    const jpeg = await exportTimed(canvas)
+    let jpeg
+    if (phoneShot) {
+      const started = performance.now()
+      try {
+        ;({ jpeg, picture } = await stampOnPhone(phoneShot, canvas, edges.band, crop, mirrored, mark))
+        learnSpeed('phone', performance.now() - started, canvas.width * canvas.height / 1e6)
+      } catch (error) {
+        // The phone could not do it: this page puts the photo under the stamp and makes the JPEG, as before.
+        mark('fallback')
+        const image = await loadNativePhoto(phoneShot.id)
+        context.globalCompositeOperation = 'destination-over'
+        if (mirrored) context.setTransform(-1, 0, 0, 1, canvas.width, 0)
+        context.drawImage(image, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height)
+        context.setTransform(1, 0, 0, 1, 0, 0)
+        context.globalCompositeOperation = 'source-over'
+        if (live && preferences.reviewAfter) showEarlyPreview(canvas)
+        jpeg = await exportTimed(canvas)
+      }
+    } else {
+      if (live && preferences.reviewAfter) showEarlyPreview(canvas)
+      jpeg = await exportTimed(canvas)
+    }
     if (!jpeg) throw new Error('Export unavailable')
     mark('encode')
     const name = `GeoZipTag-${date.toISOString().replace(/[:.]/g, '-')}.jpg`
@@ -2541,9 +2577,9 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
       url: URL.createObjectURL(jpeg), originalUrl: original ? URL.createObjectURL(original) : undefined
     }
     rememberPhoto(entry)
-    const logged = attendance ? recordAttendance(attendance, { date, snapshot, address, file: name, photo: proofCopy(canvas) }) : undefined
+    const logged = attendance ? recordAttendance(attendance, { date, snapshot, address, file: name, photo: proofCopy(picture || canvas) }) : undefined
     // The photo is ready: the thumbnail updates at once and the viewfinder stays on screen.
-    updateThumbnail(canvas, entry)
+    updateThumbnail(picture || canvas, entry)
     mark('thumbnail')
     if (hostSaves) {
       entry.saved = true
@@ -2566,12 +2602,46 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
   } finally {
     // Full-resolution canvases hold about 50 MB each; free this one now (the browser caps the total).
     if (canvas) canvas.width = canvas.height = 0
+    picture?.close?.()
     busy = false
     $('shutter').disabled = false
     $('fallback').disabled = false
     $('switchCamera').disabled = false
     resetStart()
   }
+}
+
+// The Android app puts the stamp on the camera photo and makes the JPEG: the page sends only the stamp, as the pixels of a
+// strip (base64 RGBA), and the finished photo comes back from stamped-photo/ID.jpg. Some web views need 10 s or more to make a
+// 12 MP JPEG; this takes about a second.
+function bytesToBase64(bytes) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1))
+    reader.onerror = () => reject(new Error('encode'))
+    reader.readAsDataURL(new Blob([bytes]))
+  })
+}
+async function stampOnPhone(shot, canvas, band, crop, mirrored, mark) {
+  const top = Math.max(0, Math.floor(band.top)), bottom = Math.min(canvas.height, Math.ceil(band.bottom))
+  if (bottom <= top) throw new Error('no stamp')
+  const overlay = await bytesToBase64(canvas.getContext('2d').getImageData(0, top, canvas.width, bottom - top).data)
+  if (overlay.length > 24e6) throw new Error('stamp too large')
+  mark('overlay')
+  const done = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { stampedWaiters.delete(shot.id); reject(new Error('timeout')) }, 20000)
+    stampedWaiters.set(shot.id, ok => { clearTimeout(timer); stampedWaiters.delete(shot.id); ok ? resolve() : reject(new Error('stamping failed')) })
+  })
+  android.composePhoto(shot.id, JSON.stringify({
+    cx: crop.x, cy: crop.y, cw: crop.width, ch: crop.height, outW: canvas.width, outH: canvas.height,
+    bandY: top, bandW: canvas.width, bandH: bottom - top, mirror: !!mirrored, quality: preferences.quality === 'standard' ? 85 : 94
+  }), overlay)
+  await done
+  mark('composed')
+  const response = await fetch(`stamped-photo/${shot.id}.jpg`)
+  if (!response.ok) throw new Error('stamped photo unavailable')
+  const jpeg = await response.blob()
+  return { jpeg, picture: await createImageBitmap(jpeg).catch(() => undefined) }
 }
 
 function readPhotoData(blob) {
@@ -4775,31 +4845,33 @@ async function sharePhoto(entry, automatic = false) {
 // How fast this phone makes JPEGs: milliseconds per megapixel, the median of the last few photos (one slow moment is ignored).
 // Some phones need about a second per megapixel, which makes a 12 MP photo take 13 s. The next photos are then fitted to
 // about ENCODE_TARGET_MS, never below 1.5 MP. "Full size" in Settings turns this off.
-const ENCODE_TARGET_MS = 2500, ENCODE_MIN_PIXELS = 1.5e6, encodeKey = 'geoziptagEncodeSpeed'
-let encodeSamples = loadJson(encodeKey, [])
-if (!Array.isArray(encodeSamples)) encodeSamples = []
-const encodeMsPerMP = () => {
-  const list = encodeSamples.filter(Number.isFinite).sort((a, b) => a - b)
+const ENCODE_TARGET_MS = 2500, ENCODE_MIN_PIXELS = 1.5e6
+const encodeKeys = { page: 'geoziptagEncodeSpeed', phone: 'geoziptagPhoneSpeed' }   // 'page': the web view makes the JPEG; 'phone': the Android app does
+const encodeSamples = {}
+for (const [kind, key] of Object.entries(encodeKeys)) { encodeSamples[kind] = loadJson(key, []); if (!Array.isArray(encodeSamples[kind])) encodeSamples[kind] = [] }
+const encodeMsPerMP = (kind = 'page') => {
+  const list = encodeSamples[kind].filter(Number.isFinite).sort((a, b) => a - b)
   return list.length ? Math.max(1, list[Math.floor(list.length / 2)]) : 0
 }
-function speedFit(pixels) {
-  const speed = encodeMsPerMP()
+function speedFit(pixels, kind = 'page') {
+  const speed = encodeMsPerMP(kind)
   if (!speed || preferences.quality === 'full' || !pixels) return 1
   return Math.min(1, Math.sqrt(Math.max(ENCODE_MIN_PIXELS, ENCODE_TARGET_MS / speed * 1e6) / pixels))
+}
+function learnSpeed(kind, ms, megapixels) {
+  if (!(megapixels >= 0.5)) return
+  encodeSamples[kind] = [...encodeSamples[kind], ms / megapixels].slice(-5)
+  try { localStorage.setItem(encodeKeys[kind], JSON.stringify(encodeSamples[kind])) } catch {}
+  updateQualityHint()
 }
 async function exportTimed(canvas) {
   const started = performance.now()
   const blob = await exportJpeg(canvas)
-  const megapixels = canvas.width * canvas.height / 1e6
-  if (blob && megapixels >= 0.5) {
-    encodeSamples = [...encodeSamples, (performance.now() - started) / megapixels].slice(-5)
-    try { localStorage.setItem(encodeKey, JSON.stringify(encodeSamples)) } catch {}
-    updateQualityHint()
-  }
+  if (blob) learnSpeed('page', performance.now() - started, canvas.width * canvas.height / 1e6)
   return blob
 }
 function updateQualityHint() {
-  const speed = encodeMsPerMP(), limit = speed && preferences.quality !== 'full' ? Math.max(ENCODE_MIN_PIXELS, ENCODE_TARGET_MS / speed * 1e6) / 1e6 : 0
+  const speed = encodeMsPerMP(phoneStamping() ? 'phone' : 'page'), limit = speed && preferences.quality !== 'full' ? Math.max(ENCODE_MIN_PIXELS, ENCODE_TARGET_MS / speed * 1e6) / 1e6 : 0
   $('qualityHint').textContent = limit && limit < 12 ? `This phone is slow at saving big pictures, so photos are fitted to about ${limit.toFixed(1)} megapixels (saving takes about ${Math.max(ENCODE_TARGET_MS / 1000, speed * limit / 1000).toFixed(1)} s). Choose Full size to turn this off.` : ''
   $('qualityHint').hidden = !$('qualityHint').textContent
 }

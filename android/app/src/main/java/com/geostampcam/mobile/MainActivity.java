@@ -158,6 +158,8 @@ public final class MainActivity extends Activity {
     // The phone's own camera (preview behind the page), its last photos for the page, and volume-key capture.
     private NativeCamera nativeCamera;
     private final java.util.LinkedHashMap<String, byte[]> nativePhotos = new java.util.LinkedHashMap<>();
+    private final java.util.LinkedHashMap<String, byte[]> stampedPhotos = new java.util.LinkedHashMap<>();   // photos stamped here, for the page to pick up
+    private final ExecutorService stamping = Executors.newSingleThreadExecutor();
     private final Map<String, Object[]> videoParts = new ConcurrentHashMap<>();   // id -> name, file, stream
     private String pendingCameraFacing;
     private volatile boolean volumeShutter;
@@ -185,13 +187,17 @@ public final class MainActivity extends Activity {
                 callPage("window.onNativeCameraFrame && window.onNativeCameraFrame()");
             }
             @Override public void onPhoto(String id, byte[] jpeg) {
+                int[] info = null;
                 if (jpeg != null) {
                     synchronized (nativePhotos) {
                         nativePhotos.put(id, jpeg);
                         while (nativePhotos.size() > 3) nativePhotos.remove(nativePhotos.keySet().iterator().next());
                     }
+                    info = photoInfo(jpeg);
                 }
-                callPage("window.onNativePhoto && window.onNativePhoto(" + JSONObject.quote(id) + "," + (jpeg != null) + ")");
+                // The size is the upright picture's, so the page can plan the stamp without loading the 12 MP photo.
+                callPage("window.onNativePhoto && window.onNativePhoto(" + JSONObject.quote(id) + "," + (jpeg != null)
+                        + (info != null ? "," + info[1] + "," + info[2] : "") + ")");
             }
         });
         root.addView(nativeCamera.view, new FrameLayout.LayoutParams(-1, -1));
@@ -336,6 +342,11 @@ public final class MainActivity extends Activity {
     private WebResourceResponse asset(Uri url) {
         String path = url.getPath();
         if (path == null || path.equals("/")) path = "/index.html";
+        if (path.startsWith("/stamped-photo/") && path.endsWith(".jpg")) {
+            byte[] photo;
+            synchronized (stampedPhotos) { photo = stampedPhotos.get(path.substring(15, path.length() - 4)); }
+            if (photo != null) return new WebResourceResponse("image/jpeg", null, new ByteArrayInputStream(photo));
+        }
         if (path.startsWith("/native-photo/") && path.endsWith(".jpg")) {
             byte[] photo;
             synchronized (nativePhotos) { photo = nativePhotos.get(path.substring(14, path.length() - 4)); }
@@ -971,6 +982,33 @@ public final class MainActivity extends Activity {
             });
         }
 
+        /**
+         * Puts the stamp on a camera photo here instead of in the web view, which can take 10 s or more on some phones.
+         * The page sends the stamp as the pixels of a transparent strip (base64 RGBA) and says where it goes and how to cut
+         * the photo; the stamped JPEG is then served at /stamped-photo/ID.jpg and the page hears window.onStampedPhoto(id, ok).
+         * options: {cx, cy, cw, ch (the crop of the upright photo), outW, outH, bandY, bandW, bandH, mirror, quality}
+         */
+        @JavascriptInterface public void composePhoto(String id, String options, String overlay) {
+            if (!valid(ID, id) || options == null || overlay == null || overlay.length() > MAX_PAYLOAD) {
+                callPage("window.onStampedPhoto && window.onStampedPhoto(" + JSONObject.quote(String.valueOf(id)) + ",false)");
+                return;
+            }
+            stamping.execute(() -> {
+                boolean ok = false;
+                try {
+                    byte[] jpeg = stampPhoto(id, new JSONObject(options), Base64.decode(overlay, Base64.DEFAULT));
+                    synchronized (stampedPhotos) {
+                        stampedPhotos.put(id, jpeg);
+                        while (stampedPhotos.size() > 3) stampedPhotos.remove(stampedPhotos.keySet().iterator().next());
+                    }
+                    ok = true;
+                } catch (IOException | JSONException | RuntimeException | OutOfMemoryError error) {
+                    // The page then stamps this photo itself.
+                }
+                callPage("window.onStampedPhoto && window.onStampedPhoto(" + JSONObject.quote(id) + "," + ok + ")");
+            });
+        }
+
         @JavascriptInterface public void exportPhoto(String action, String filename, String encoded) {
             if (!valid(PHOTO_NAME, filename)
                     || encoded == null || encoded.length() > MAX_PAYLOAD) {
@@ -1069,6 +1107,73 @@ public final class MainActivity extends Activity {
             }
         }
         callPage("window.onPhoneAddress && window.onPhoneAddress(" + JSONObject.quote(requestId) + "," + payload + ")");
+    }
+
+    /** {EXIF orientation, upright width, upright height} of a camera JPEG, read without decoding the picture. */
+    private static int[] photoInfo(byte[] jpeg) {
+        android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, bounds);
+        int orientation = 1;
+        try {
+            orientation = new ExifInterface(new ByteArrayInputStream(jpeg)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
+        } catch (IOException | RuntimeException ignored) {
+            // No orientation tag: the pixels are upright.
+        }
+        boolean swap = PhotoMath.swaps(orientation);
+        return new int[]{orientation, swap ? bounds.outHeight : bounds.outWidth, swap ? bounds.outWidth : bounds.outHeight};
+    }
+
+    /** Cuts the photo to the crop, scales it to the output, lays the stamp strip over it and encodes the JPEG. */
+    private byte[] stampPhoto(String id, JSONObject options, byte[] strip) throws IOException, JSONException {
+        byte[] source;
+        synchronized (nativePhotos) { source = nativePhotos.get(id); }
+        if (source == null) throw new IOException("Photo not found");
+        int outW = options.getInt("outW"), outH = options.getInt("outH");
+        int bandY = options.getInt("bandY"), bandW = options.getInt("bandW"), bandH = options.getInt("bandH");
+        float cx = (float) options.getDouble("cx"), cy = (float) options.getDouble("cy");
+        float cw = (float) options.getDouble("cw"), ch = (float) options.getDouble("ch");
+        int quality = Math.max(60, Math.min(98, options.optInt("quality", 92)));
+        if (outW < 64 || outH < 64 || (long) outW * outH > 20_000_000L || cw < 1 || ch < 1
+                || bandW != outW || bandH < 1 || bandY < 0 || bandY + bandH > outH
+                || strip.length != bandW * bandH * 4) {
+            throw new IOException("Bad stamp request");
+        }
+        int[] info = photoInfo(source);
+        int orientation = info[0];
+        boolean swap = PhotoMath.swaps(orientation);
+        int uprightW = info[1], uprightH = info[2];
+        if (cx < 0 || cy < 0 || cx + cw > uprightW + 1 || cy + ch > uprightH + 1) throw new IOException("Crop outside the photo");
+        android.graphics.BitmapFactory.Options decode = new android.graphics.BitmapFactory.Options();
+        decode.inSampleSize = PhotoMath.sampleSize(cw, ch, outW, outH);
+        decode.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+        android.graphics.Bitmap photo = android.graphics.BitmapFactory.decodeByteArray(source, 0, source.length, decode);
+        if (photo == null) throw new IOException("Could not read the photo");
+        int rawW = swap ? uprightH : uprightW, rawH = swap ? uprightW : uprightH;
+        android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(outW, outH, android.graphics.Bitmap.Config.ARGB_8888);
+        try {
+            float[] m = PhotoMath.toOutput(orientation, rawW, rawH, photo.getWidth(), photo.getHeight(), cx, cy, cw, ch, outW, outH, options.optBoolean("mirror"));
+            android.graphics.Matrix matrix = new android.graphics.Matrix();
+            matrix.setValues(new float[]{m[0], m[1], m[2], m[3], m[4], m[5], 0, 0, 1});
+            android.graphics.Canvas canvas = new android.graphics.Canvas(out);
+            canvas.drawColor(0xff000000);
+            android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.DITHER_FLAG);
+            canvas.drawBitmap(photo, matrix, paint);
+            photo.recycle();
+            // The strip is RGBA, not premultiplied: build the ARGB pixels and let Android premultiply them.
+            int[] pixels = new int[bandW * bandH];
+            for (int i = 0, at = 0; i < pixels.length; i++, at += 4) {
+                pixels[i] = ((strip[at + 3] & 0xff) << 24) | ((strip[at] & 0xff) << 16) | ((strip[at + 1] & 0xff) << 8) | (strip[at + 2] & 0xff);
+            }
+            android.graphics.Bitmap overlay = android.graphics.Bitmap.createBitmap(pixels, bandW, bandH, android.graphics.Bitmap.Config.ARGB_8888);
+            canvas.drawBitmap(overlay, 0, bandY, null);
+            overlay.recycle();
+            java.io.ByteArrayOutputStream encoded = new java.io.ByteArrayOutputStream(Math.max(1 << 16, outW * outH / 4));
+            if (!out.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, encoded)) throw new IOException("Could not encode");
+            return encoded.toByteArray();
+        } finally {
+            out.recycle();
+        }
     }
 
     private void saveToGallery(String filename, byte[] bytes) throws IOException {
