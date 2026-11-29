@@ -40,11 +40,11 @@ const preferences = { template: 'satellite', position: 'bottom', keepOriginal: f
   mirrorFront: false, showLevel: false, weekoffSource: 'live', weekoffChosen: false }
 // Week Off stamps carry no GPS, like the old time-only stamp.
 const noGps = () => preferences.template === 'time' || preferences.template === 'weekoff'
-const usesEmployee = () => preferences.template === 'attendance' || preferences.template === 'weekoff'
+const usesEmployee = () => preferences.template === 'attendance' || preferences.template === 'weekoff' || preferences.template === 'group'
 try {
   const saved = JSON.parse(localStorage.getItem('geostampPreferences') || '{}')
   // Date & time was replaced by Attendance.
-  if (['satellite', 'attendance', 'qr', 'weekoff'].includes(saved.template)) preferences.template = saved.template
+  if (['satellite', 'attendance', 'qr', 'weekoff', 'group'].includes(saved.template)) preferences.template = saved.template
   else if (saved.template === 'time') preferences.template = 'attendance'
   if (['live', 'id', 'passport'].includes(saved.weekoffSource)) preferences.weekoffSource = saved.weekoffSource
   preferences.weekoffChosen = saved.weekoffChosen === true   // picked by hand; otherwise a saved passport photo is used automatically
@@ -1056,7 +1056,7 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
   // Date & time stamps get a calendar tile where the satellite stamp has its map, so all cards match.
   const weekOff = template === 'weekoff'
   if (weekOff) snapshot = undefined, map = undefined   // Week Off: no place, no map, no coordinates
-  const attendanceCard = template === 'attendance' || weekOff
+  const attendanceCard = template === 'attendance' || template === 'group' || weekOff
   const calendar = !snapshot && !attendanceCard
   const sideMap = attendanceCard && !weekOff ? map : undefined   // Attendance: the satellite map goes on the right
   if (attendanceCard) map = undefined   // the status tile takes the left
@@ -1125,9 +1125,9 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
       add(`Group of ${attendance.group.length}`, 19, colors.text, 700, { maxLines: 1, tracking: 0.3, gapAfter: 1 })
       if (attendance.groupLabel) add(attendance.groupLabel, 13, colors.muted, 600, { maxLines: 1, gapAfter: 3 })
     } else {
-    add(attendance?.id || 'No employee ID', 19, attendance?.id ? colors.text : colors.muted, 700, { maxLines: 1, tracking: 0.3, gapAfter: 1 })
+    add(attendance?.id || (template === 'group' ? 'No people chosen' : 'No employee ID'), 19, attendance?.id ? colors.text : colors.muted, 700, { maxLines: 1, tracking: 0.3, gapAfter: 1 })
     if (attendance?.name) add(attendance.name, 13, colors.muted, 600, { maxLines: 1, gapAfter: 3 })
-    else if (!attendance?.id) add('Choose one with the ID button', 11.5, colors.muted, 500, { maxLines: 1, gapAfter: 3 })
+    else if (!attendance?.id) add(template === 'group' ? 'Choose people with the ID button' : 'Choose one with the ID button', 11.5, colors.muted, 500, { maxLines: 1, gapAfter: 3 })
     }
     if (weekOff) { /* no location lines */ } else if (snapshot) {
       add(placeHeading(snapshot, address) || 'GPS location', 12.5, colors.muted, 500, { maxLines: 1 })
@@ -2625,8 +2625,10 @@ let selectedEmployeeId = employees.me || ''   // each launch starts with your ow
 let logOverride                                 // 'in' or 'out' chosen in the picker for the next photo
 // Group photo: several people in one photo, in the order they were ticked (at most GROUP_MAX). Off at every launch.
 const GROUP_MAX = 20
-let groupMode = false, groupIds = []
-const groupPeople = () => groupMode ? groupIds.map(id => allEmployees().find(entry => entry.id === id)).filter(Boolean) : []
+// The Group stamp style is the group photo: the people ticked in the Employee picker, in the order they were ticked.
+let groupIds = []
+const groupOn = () => preferences.template === 'group'
+const groupPeople = () => groupOn() ? groupIds.map(id => allEmployees().find(entry => entry.id === id)).filter(Boolean) : []
 
 function employeeById(id) {
   return employees.list.find(entry => entry.id === id) || (id ? { id, name: '' } : undefined)
@@ -2658,17 +2660,16 @@ function groupSectionLabel(people) {
 }
 function currentAttendance() {
   const group = usesEmployee() ? groupPeople() : []
-  if (group.length >= 2) {
-    const now = new Date(), weekoff = preferences.template === 'weekoff'
+  if (group.length >= 1) {
+    const now = new Date()
     const people = group.map(person => {
-      const action = weekoff ? 'weekoff' : logOverride || suggestedLog(person.id)
-      return { id: person.id, name: person.name || '', action, source: weekoff ? weekoffSource(person.id) : undefined,
-        status: weekoff ? { kind: 'weekoff', label: 'WEEK OFF', minutes: 0 } : attendanceStatus(person, action, now) }
+      const action = logOverride || suggestedLog(person.id)
+      return { id: person.id, name: person.name || '', action, status: attendanceStatus(person, action, now) }
     })
     const same = people.every(person => person.action === people[0].action)
     return { id: people[0].id, name: people[0].name, action: same ? people[0].action : 'mixed', group: people, groupLabel: groupSectionLabel(group) }
   }
-  if (!usesEmployee() || !selectedEmployeeId) return undefined
+  if (groupOn() || !usesEmployee() || !selectedEmployeeId) return undefined   // Group style with nobody ticked: no entry
   const person = allEmployees().find(entry => entry.id === selectedEmployeeId) || employeeById(selectedEmployeeId)
   if (preferences.template === 'weekoff') return { id: person.id, name: person.name || '', action: 'weekoff', source: weekoffSource(person.id), status: { kind: 'weekoff', label: 'WEEK OFF', minutes: 0 } }
   const action = logOverride || suggestedLog(person.id)
@@ -2832,7 +2833,7 @@ function renderWheelSections() {
   const line = (items, extra = '') => { const row = document.createElement('div'); row.className = `sec-scroll${extra}`; row.append(...items); return row }
   const choose = (section, sub = '') => {
     wheelSec = section; wheelSub = sub; saveWheelSec(); prepareEmployeePicker(true)
-    if (!groupMode && selectedEmployeeId && !inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) {   // the current person is outside: the first one here takes over, or nobody if the section is empty
+    if (!groupOn() && selectedEmployeeId && !inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) {   // the current person is outside: the first one here takes over, or nobody if the section is empty
       const first = wheelEntries.find(entry => entry.kind === 'emp')
       selectedEmployeeId = first ? first.id : ''; logOverride = undefined
       prepareEmployeePicker(true); updateEmployeeSummary(); showLogChoice(); renderLiveStamp()
@@ -2854,10 +2855,9 @@ function renderWheelSections() {
 }
 function renderGroupPanel() {
   const heads = document.querySelector('#employeePicker .wheel-heads')
-  $('groupToggle').checked = groupMode
-  $('groupPanel').hidden = !groupMode
-  heads.hidden = $('wheelRows').hidden = groupMode
-  if (!groupMode) return
+  $('groupPanel').hidden = !groupOn()
+  heads.hidden = $('wheelRows').hidden = groupOn()
+  if (!groupOn()) return
   $('wheelEditButton').disabled = true
   groupIds = groupIds.filter(id => allEmployees().some(entry => entry.id === id))   // someone deleted meanwhile
   const shown = wheelList().filter(entry => entry.kind === 'emp')
@@ -2888,12 +2888,6 @@ function toggleGroupPerson(id) {
 $('groupAll').addEventListener('click', () => {
   for (const entry of wheelList().filter(entry => entry.kind === 'emp')) if (!groupIds.includes(entry.id) && groupIds.length < GROUP_MAX) groupIds.push(entry.id)
   groupChanged()
-})
-$('groupToggle').addEventListener('change', () => {
-  groupMode = $('groupToggle').checked
-  if (groupMode) groupIds = selectedEmployeeId ? [selectedEmployeeId] : []
-  logOverride = undefined
-  prepareEmployeePicker(true); showLogChoice(); updateEmployeeSummary(); renderLiveStamp()
 })
 $('groupLog').addEventListener('click', event => {
   const button = event.target.closest('[data-glog]')
@@ -2959,7 +2953,7 @@ $('wheelSearch').addEventListener('input', () => {
   wheelFilter = $('wheelSearch').value
   prepareEmployeePicker(true)
   const first = wheelEntries.find(entry => entry.kind === 'emp')
-  if (!groupMode && wheelFilter.trim() && first) {   // the first match is selected and in the middle
+  if (!groupOn() && wheelFilter.trim() && first) {   // the first match is selected and in the middle
     selectedEmployeeId = first.id; logOverride = undefined
     const at = wheelEntries.indexOf(first)
     setWheel($('employeeWheel'), at); setWheel($('nameWheel'), at)
@@ -4839,7 +4833,7 @@ function updateTemplateLabel() {
   setTimeout(renderLiveStamp)
   syncWeekoffUi()
   prefetchPlace(manualFix || currentFix())
-  $('chosenTemplate').textContent = { satellite: 'Satellite', attendance: 'Attendance', qr: 'QR Location', weekoff: 'Week Off' }[preferences.template]
+  $('chosenTemplate').textContent = { satellite: 'Satellite', attendance: 'Attendance', qr: 'QR Location', weekoff: 'Week Off', group: 'Group' }[preferences.template]
   for (const tab of document.querySelectorAll('[data-template]')) {
     tab.setAttribute('aria-pressed', String(tab.dataset.template === preferences.template))
   }
@@ -4916,7 +4910,7 @@ function renderTemplatePreview() {
   grid.lineTo(128, 44)
   grid.stroke()
   drawStamp(canvas, {
-    attendance: usesEmployee() ? currentAttendance() || { id: 'EMP1001', name: '', action: preferences.template === 'weekoff' ? 'weekoff' : 'in' } : undefined,
+    attendance: usesEmployee() ? currentAttendance() || (preferences.template === 'group' ? { id: 'EMP1001', name: 'Anil Kumar', action: 'in', group: [['EMP1001', 'Anil Kumar'], ['EMP1002', 'Lakshmi Devi'], ['EMP1003', 'Suresh']].map(([id, name]) => ({ id, name, action: 'in', status: { kind: 'ontime', label: 'ON TIME', minutes: 0 } })), groupLabel: '' } : { id: 'EMP1001', name: '', action: preferences.template === 'weekoff' ? 'weekoff' : 'in' }) : undefined,
     snapshot: isTime ? undefined : { lat: 17.2, lon: 79.2 },
     address: isTime ? undefined : { street: 'Site access road', locality: 'Example village', county: 'Example mandal', state: 'Telangana', postcode: '500001', country: 'India' },
     note: stampNote || 'Foundation inspection, Block B',
@@ -4963,6 +4957,8 @@ for (const element of document.querySelectorAll('input[name="template"]')) {
   element.checked = element.value === preferences.template
   element.addEventListener('change', () => {
     preferences.template = element.value
+    if (groupOn()) { if (!groupIds.length && selectedEmployeeId) groupIds = [selectedEmployeeId]; logOverride = undefined }
+    if ($('employeePicker').open) prepareEmployeePicker(true)
     updateTemplateLabel()
     savePreferences()
     clearGpsChoice()
@@ -5443,7 +5439,7 @@ for (const sheet of document.querySelectorAll('dialog')) {
   sheet.addEventListener('close', reset)
   sheet.addEventListener('touchstart', event => {
     startY = undefined
-    if (event.touches.length !== 1 || event.target.closest('select, textarea, input[type=range], .wheel, .register-list, .hub-scroll, .hub-body')) return
+    if (event.touches.length !== 1 || event.target.closest('select, textarea, input[type=range], .wheel, .register-list, .group-list, .hub-scroll, .hub-body')) return
     if (sheet.scrollTop > 0 && !event.target.closest('.sheet-head')) return
     startY = event.touches[0].clientY
     startTime = performance.now()
@@ -5720,7 +5716,7 @@ function openLogChoice() {
 // Gestures on the live card. Up or down: roll the ID and name, or flip Log in / Log out. Left or right: the stamp style.
 // A tap keeps its own meaning (the wheels, the Log in / Log out choice, Maps, the note).
 function stepEmployee(direction) {
-  if (groupMode) return   // a group photo has its own list in the picker
+  if (groupOn()) return   // a group photo has its own list in the picker
   const list = allEmployees()
   if (!list.length) return
   const index = list.findIndex(entry => entry.id === selectedEmployeeId)
