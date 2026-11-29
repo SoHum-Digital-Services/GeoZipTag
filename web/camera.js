@@ -2758,27 +2758,9 @@ function updateEmployeeSummary() {
 }
 updateEmployeeSummary()
 
-// The picker: three rolling wheels like the iPhone clock's: employee ID, name, and Log in / Log out.
-// The ID and name wheels are the same list (turning one turns the other); the third picks the action.
-const wheelItem = 44
-let wheelEntries = [], wheelTimer, actionTimer, wheelQuiet = new Set()
-const wheelIds = () => [$('employeeWheel'), $('nameWheel'), $('actionWheel')]
-function makeWheelItem(text, { small = false, none = false, role = 'option', data } = {}) {
-  const item = document.createElement('div')
-  item.className = `wheel-item${none ? ' none' : ''}`
-  item.setAttribute('role', role)
-  const label = document.createElement(small ? 'small' : 'strong')
-  label.textContent = text
-  item.append(label)
-  if (data) item.dataset.log = data
-  return item
-}
-function setWheel(wheel, index, instant = true) {
-  clearTimeout(wheelTimer)   // a pending "settled" check from before must not undo this move
-  wheelQuiet.add(wheel.id)   // our own move: the wheel's scroll handler must not treat it as a user choice
-  wheel.scrollTo({ top: index * wheelItem, behavior: instant ? 'auto' : 'smooth' })
-  setTimeout(() => wheelQuiet.delete(wheel.id), 160)
-}
+// The picker: a plain list of people (ID, name, status). Tap one to pick them; the Group photo switch makes it a list to tick.
+const wheelItem = 44   // (the time wheels in the shift editor still use it)
+let wheelEntries = []
 let wheelFilter = ''
 // The picker can be narrowed to one section (and one sub-section): 'all', a section id or 'none' (Unassigned).
 const wheelSecKey = 'geoziptagWheelSection'
@@ -2853,12 +2835,17 @@ function renderWheelSections() {
   }
   host.replaceChildren(...rows)
 }
+// The two lists share the sheet: one to tick people for a group photo, one to pick a single person.
+function renderPickerLists(center) {
+  const group = groupOn(), week = preferences.template === 'weekoff'
+  $('groupRow').hidden = week   // a group Week Off is not offered
+  $('groupToggle').checked = group
+  $('groupPanel').hidden = !group
+  $('singlePanel').hidden = group
+  $('wheelEditButton').disabled = group || !allEmployees().some(entry => entry.id === selectedEmployeeId)
+  if (group) renderGroupPanel(); else renderSinglePanel(center)
+}
 function renderGroupPanel() {
-  const heads = document.querySelector('#employeePicker .wheel-heads')
-  $('groupPanel').hidden = !groupOn()
-  heads.hidden = $('wheelRows').hidden = groupOn()
-  if (!groupOn()) return
-  $('wheelEditButton').disabled = true
   groupIds = groupIds.filter(id => allEmployees().some(entry => entry.id === id))   // someone deleted meanwhile
   const shown = wheelList().filter(entry => entry.kind === 'emp')
   const rows = shown.map(entry => {
@@ -2873,7 +2860,47 @@ function renderGroupPanel() {
   $('groupList').replaceChildren(...(rows.length ? rows : [el('p', 'group-empty', 'Nobody here yet.')]))
   $('groupCount').textContent = `${groupIds.length} selected (most ${GROUP_MAX})`
   $('groupAll').hidden = !shown.length
-  $('groupLog').querySelectorAll('[data-glog]').forEach(button => button.setAttribute('aria-pressed', String((logOverride || '') === button.dataset.glog)))
+}
+// What a person's next photo would be: their own Log in or Log out (the choice made below applies to the picked person only).
+const nextActionOf = (id) => preferences.template === 'weekoff' ? 'weekoff' : id === selectedEmployeeId && logOverride ? logOverride : suggestedLog(id)
+function renderSinglePanel(center) {
+  const addNext = (entry) => openEmpEdit(undefined, { prefill: entry.next, section: wheelSec !== 'all' && wheelSec !== 'none' ? wheelSec : '', sub: wheelSub && wheelSub !== 'none' ? wheelSub : '' })   // the editor opens with the next ID; the check mark adds it
+  const rows = wheelEntries.map(entry => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    if (entry.kind === 'add') {
+      button.className = 'single-item add'
+      button.append(el('span', 'sid', entry.label ? `+ ${entry.label}` : `+ Add ${entry.next}`))
+      button.addEventListener('click', () => addNext(entry))
+      return button
+    }
+    button.className = 'single-item'; button.dataset.id = entry.id
+    button.setAttribute('role', 'option'); button.setAttribute('aria-selected', String(entry.id === selectedEmployeeId))
+    button.append(el('span', 'sid', entry.id), el('span', 'sname', entry.name || ''), el('span', 'sstat', ''))
+    button.addEventListener('click', () => { if (selectedEmployeeId === entry.id) return; selectedEmployeeId = entry.id; logOverride = undefined; singleChanged() })
+    return button
+  })
+  $('singleList').replaceChildren(...(rows.length ? rows : [el('p', 'group-empty', 'Nobody here yet.')]))
+  renderStatusColumn()
+  if (center) {
+    const picked = $('singleList').querySelector('[aria-selected=true]'), list = $('singleList')
+    if (picked) list.scrollTop = Math.max(0, picked.offsetTop - list.offsetTop - (list.clientHeight - picked.offsetHeight) / 2)
+  }
+}
+function renderStatusColumn() {
+  for (const row of $('singleList').querySelectorAll('.single-item[data-id]')) {
+    const action = nextActionOf(row.dataset.id), status = row.querySelector('.sstat')
+    status.textContent = logWord(action)
+    status.className = `sstat ${action}`
+    row.setAttribute('aria-selected', String(row.dataset.id === selectedEmployeeId))
+  }
+}
+// A different person was picked (or the choice changed): the card follows, the list only repaints its marks.
+function singleChanged(rebuild) {
+  if (rebuild) renderPickerLists(true)
+  else renderStatusColumn()
+  $('wheelEditButton').disabled = !allEmployees().some(entry => entry.id === selectedEmployeeId)
+  showLogChoice(); updateEmployeeSummary(); renderLiveStamp(); haptic()
 }
 function groupChanged() {
   renderGroupPanel(); showLogChoice(); updateEmployeeSummary(); renderLiveStamp()
@@ -2893,7 +2920,12 @@ $('groupLog').addEventListener('click', event => {
   const button = event.target.closest('[data-glog]')
   if (!button) return
   logOverride = button.dataset.glog || undefined
-  groupChanged()
+  if (groupOn()) groupChanged(); else singleChanged()
+})
+$('groupToggle').addEventListener('change', () => {
+  const radio = document.querySelector(`input[name="template"][value="${$('groupToggle').checked ? 'group' : 'attendance'}"]`)
+  radio.checked = true
+  radio.dispatchEvent(new Event('change'))
 })
 function prepareEmployeePicker(keepPlace = false) {
   // Picking an employee is attendance: switch the stamp to the Attendance style.
@@ -2910,35 +2942,12 @@ function prepareEmployeePicker(keepPlace = false) {
     const first = wheelEntries.find(entry => entry.kind === 'emp')
     if (first) { selectedEmployeeId = first.id; logOverride = undefined; setTimeout(() => { updateEmployeeSummary(); showLogChoice(); renderLiveStamp() }) }
   }
-  const [idWheel, nameWheel, actionWheel] = wheelIds()
-  const click = (wheel, index) => item => item.addEventListener('click', () => wheel.scrollTo({ top: index * wheelItem, behavior: 'smooth' }))
-  const addNext = (entry) => openEmpEdit(undefined, { prefill: entry.next, section: wheelSec !== 'all' && wheelSec !== 'none' ? wheelSec : '', sub: wheelSub && wheelSub !== 'none' ? wheelSub : '' })   // the editor opens with the next ID; the check mark adds it
-  idWheel.replaceChildren(...wheelEntries.map((entry, index) => {
-    const item = makeWheelItem(entry.kind === 'add' ? (entry.label ? `+ ${entry.label}` : `+ Add ${entry.next}`) : entry.id || 'No ID', { none: entry.kind !== 'emp' })
-    if (entry.kind === 'add') { item.classList.add('add'); item.addEventListener('click', () => addNext(entry)); return item }
-    click(idWheel, index)(item)
-    return item
-  }))
-  nameWheel.replaceChildren(...wheelEntries.map((entry, index) => {
-    const item = makeWheelItem(entry.kind === 'emp' ? entry.name || 'Add name' : '', { none: !entry.name })
-    if (entry.kind === 'add') { item.classList.add('add'); item.addEventListener('click', () => addNext(entry)); return item }
-    click(nameWheel, index)(item)
-    return item
-  }))
-  actionWheel.replaceChildren(...['in', 'out'].map((action, index) => {
-    const item = makeWheelItem(action === 'in' ? 'Log in' : 'Log out', { data: action })
-    click(actionWheel, index)(item)
-    return item
-  }))
-  const index = Math.max(0, wheelEntries.findIndex(entry => entry.kind === 'emp' && entry.id === selectedEmployeeId))
-  setWheel(idWheel, index); setWheel(nameWheel, index)
-  styleWheels()
+  renderPickerLists(!keepPlace)
   showLogChoice()
-  renderGroupPanel()
 }
 $('wheelEditButton').addEventListener('click', () => {
-  const entry = wheelEntries[Math.round($('employeeWheel').scrollTop / wheelItem)]
-  if (entry?.kind === 'emp') openEmpEdit(allEmployees().find(item => item.id === entry.id))
+  const person = !groupOn() && allEmployees().find(item => item.id === selectedEmployeeId)
+  if (person) openEmpEdit(person)
 })
 $('wheelClose').addEventListener('click', () => $('employeePicker').close())
 // A tap anywhere outside the sheet closes it.
@@ -2957,78 +2966,23 @@ $('wheelSearch').addEventListener('input', () => {
   wheelFilter = $('wheelSearch').value
   prepareEmployeePicker(true)
   const first = wheelEntries.find(entry => entry.kind === 'emp')
-  if (!groupOn() && wheelFilter.trim() && first) {   // the first match is selected and in the middle
+  if (!groupOn() && wheelFilter.trim() && first) {   // the first match is picked
     selectedEmployeeId = first.id; logOverride = undefined
-    const at = wheelEntries.indexOf(first)
-    setWheel($('employeeWheel'), at); setWheel($('nameWheel'), at)
-    styleWheels(); showLogChoice(); updateEmployeeSummary(); renderLiveStamp()
+    singleChanged(true)
   }
-})
-function styleWheels() {
-  $('wheelEditButton').disabled = wheelEntries[Math.round($('employeeWheel').scrollTop / wheelItem)]?.kind !== 'emp'   // only an employee row can be edited
-  for (const wheel of wheelIds()) {
-    const centre = wheel.scrollTop / wheelItem
-    ;[...wheel.children].forEach((item, index) => {
-      if (item.classList.contains('editing')) return
-      const distance = index - centre
-      item.style.opacity = String(Math.max(0.2, 1 - Math.abs(distance) * 0.3))
-      item.style.transform = `rotateX(${Math.max(-60, Math.min(60, distance * -20))}deg)`
-      item.setAttribute('aria-selected', String(Math.round(centre) === index))
-    })
-  }
-}
-// Turning the ID or the name wheel: the other follows, and once it settles that person is selected.
-for (const [wheel, other] of [[$('employeeWheel'), $('nameWheel')], [$('nameWheel'), $('employeeWheel')]]) {
-  wheel.addEventListener('scroll', () => {
-    styleWheels()
-    if (wheelQuiet.has(wheel.id)) return
-    if (Math.abs(other.scrollTop - wheel.scrollTop) > 1) {
-      // The follower must not snap on its own while the finger moves the leader (iPhone then leaves it half a row off): snapping is off until things settle.
-      wheelQuiet.add(other.id); other.style.scrollSnapType = 'none'; other.scrollTop = wheel.scrollTop
-      setTimeout(() => wheelQuiet.delete(other.id), 60)
-    }
-    clearTimeout(wheelTimer)
-    wheelTimer = setTimeout(() => {
-      const row = Math.round(wheel.scrollTop / wheelItem) * wheelItem   // settled: both wheels sit exactly on the same row
-      for (const one of [wheel, other]) { wheelQuiet.add(one.id); one.style.scrollSnapType = ''; if (Math.abs(one.scrollTop - row) > 1) one.scrollTop = row; setTimeout(() => wheelQuiet.delete(one.id), 120) }
-      const entry = wheelEntries[Math.round(wheel.scrollTop / wheelItem)]
-      if (!entry || entry.kind === 'add' || entry.id === selectedEmployeeId) return   // the "+" rows are buttons, not people
-      selectedEmployeeId = entry.id
-      logOverride = undefined   // a new person: back to the automatic Log in / Log out
-      showLogChoice()
-      updateEmployeeSummary()
-      renderLiveStamp()
-      haptic()
-    }, 120)
-  })
-}
-// Turning the action wheel: Log in or Log out for the next photo.
-$('actionWheel').addEventListener('scroll', () => {
-  styleWheels()
-  if (wheelQuiet.has('actionWheel')) return
-  clearTimeout(actionTimer)
-  actionTimer = setTimeout(() => {
-    if (!currentAttendance()) return
-    logOverride = Math.round($('actionWheel').scrollTop / wheelItem) === 1 ? 'out' : 'in'
-    showLogChoice()
-    renderLiveStamp()
-    haptic()
-  }, 120)
 })
 function showLogChoice() {
   const attendance = currentAttendance()
-  const wheel = $('actionWheel')
-  wheel.classList.toggle('disabled', !attendance)
-  wheel.querySelectorAll('[data-log]').forEach(item => item.setAttribute('aria-pressed', String(attendance?.action === item.dataset.log)))
-  if (attendance && Math.round(wheel.scrollTop / wheelItem) !== (attendance.action === 'out' ? 1 : 0)) setWheel(wheel, attendance.action === 'out' ? 1 : 0)
-  const last = attendance && [...register].reverse().find(row => row.id === attendance.id)
+  const weekoff = preferences.template === 'weekoff'
+  $('groupLog').hidden = weekoff || !attendance
+  $('groupLog').querySelectorAll('[data-glog]').forEach(button => button.setAttribute('aria-pressed', String((logOverride || '') === button.dataset.glog)))
+  const last = attendance && !attendance.group && [...register].reverse().find(row => row.id === attendance.id)
   if (attendance?.group) {
     const ins = attendance.group.filter(person => person.action === 'in').length, outs = attendance.group.filter(person => person.action === 'out').length
-    $('logHint').textContent = attendance.group[0].action === 'weekoff' ? `Week off for ${attendance.group.length} people` : [ins && `Log in for ${ins}`, outs && `Log out for ${outs}`].filter(Boolean).join(' · ')
-    return
-  }
-  $('logHint').textContent = !attendance ? 'Photos will have no employee ID.'
+    $('logHint').textContent = [ins && `Log in for ${ins}`, outs && `Log out for ${outs}`].filter(Boolean).join(' · ')
+  } else $('logHint').textContent = !attendance ? 'Photos will have no employee ID.'
     : last ? `Last: ${logWord(last.action)} on ${last.date} at ${last.clock.slice(0, 5)}` : 'No entries yet for this ID.'
+  if ($('employeePicker').open) renderStatusColumn()
 }
 
 // Employee IDs: typed one per line ("ID, Name") or imported from a text, CSV or PDF file.

@@ -1443,3 +1443,18 @@ dialog .sec-chip.editing input:focus { outline: none; }
 
 /* Employee picker: a shorter wheel (four rows) so there is less empty space above the first entry. (height - one row) / 2 = padding keeps the selected row centred. */
 .wheel3 .wheel { height: 176px; padding: 66px 0; }
+
+/* ---- Employee picker: one plain list, columns ID / Name / Status ---- */
+.wheel-heads { padding: 0 .6rem; text-align: left; }
+.single-item { display: grid; grid-template-columns: 1.15fr 1.15fr .8fr; gap: .25rem; align-items: center; width: 100%; min-height: 46px; padding: .35rem .6rem; border-radius: 10px; background: transparent; color: var(--text-2); text-align: left; font-size: .95rem; }
+.single-item[aria-selected=true] { background: var(--surface-2); color: var(--text); }
+.single-item .sid { font-weight: 700; }
+.single-item .sid, .single-item .sname, .single-item .sstat { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.single-item .sstat { text-align: left; font-weight: 600; color: #5fd391; }
+.single-item .sstat.out { color: #f0a15e; }
+.single-item .sstat.weekoff { color: #7fb6ff; }
+.single-item.add { display: block; color: var(--text-2); font-weight: 600; }
+.single-list { max-height: 34vh; }
+#singlePanel[hidden], #groupLog[hidden] { display: none; }
+
+.wheel-sheet .wheel-heads { margin: .35rem 0 .15rem; }
