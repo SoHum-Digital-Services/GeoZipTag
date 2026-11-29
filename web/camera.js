@@ -1117,11 +1117,18 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
   if (attendanceCard) {
     // Attendance: who (large), their name, where, the coordinates and when.
     const status = attendance?.status
+    const groupCard = !!attendance?.group
     const statusColor = { late: '#f0a15e', early: '#f0a15e', weekoff: '#7fb6ff', ontime: '#5fd391' }[status?.kind] || colors.brand
-    add(weekOff ? `WEEK OFF${attendance?.source ? ` · ${attendance.source === 'id' ? 'ID CARD' : attendance.source === 'passport' ? 'PASSPORT PHOTO' : 'LIVE PHOTO'}` : ''}` : `${snapshot?.manual ? 'ATTENDANCE · MANUAL LOCATION' : 'ATTENDANCE'}${status ? ` · ${status.label}` : ''}`, 8.5, weekOff ? '#7fb6ff' : statusColor, 700, { maxLines: 1, tracking: 1.4, gapAfter: 3 })
+    if (groupCard) add(weekOff ? 'WEEK OFF · GROUP' : `${snapshot?.manual ? 'ATTENDANCE · MANUAL LOCATION' : 'ATTENDANCE'} · GROUP`, 8.5, weekOff ? '#7fb6ff' : colors.brand, 700, { maxLines: 1, tracking: 1.4, gapAfter: 3 })
+    else add(weekOff ? `WEEK OFF${attendance?.source ? ` · ${attendance.source === 'id' ? 'ID CARD' : attendance.source === 'passport' ? 'PASSPORT PHOTO' : 'LIVE PHOTO'}` : ''}` : `${snapshot?.manual ? 'ATTENDANCE · MANUAL LOCATION' : 'ATTENDANCE'}${status ? ` · ${status.label}` : ''}`, 8.5, weekOff ? '#7fb6ff' : statusColor, 700, { maxLines: 1, tracking: 1.4, gapAfter: 3 })
+    if (groupCard) {
+      add(`Group of ${attendance.group.length}`, 19, colors.text, 700, { maxLines: 1, tracking: 0.3, gapAfter: 1 })
+      if (attendance.groupLabel) add(attendance.groupLabel, 13, colors.muted, 600, { maxLines: 1, gapAfter: 3 })
+    } else {
     add(attendance?.id || 'No employee ID', 19, attendance?.id ? colors.text : colors.muted, 700, { maxLines: 1, tracking: 0.3, gapAfter: 1 })
     if (attendance?.name) add(attendance.name, 13, colors.muted, 600, { maxLines: 1, gapAfter: 3 })
     else if (!attendance?.id) add('Choose one with the ID button', 11.5, colors.muted, 500, { maxLines: 1, gapAfter: 3 })
+    }
     if (weekOff) { /* no location lines */ } else if (snapshot) {
       add(placeHeading(snapshot, address) || 'GPS location', 12.5, colors.muted, 500, { maxLines: 1 })
       add(formatCoordinates(snapshot), 11, colors.coordinate, 600, { maxLines: 1 })
@@ -1144,7 +1151,17 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
   if (note) add(`Note: ${note}`, 11.5, colors.muted, 500, { maxLines: 2 })
   const textHeight = lines.reduce((sum, item) => sum + item.height, 0) - 2
   const panelHeight = Math.max(mapSize + 2 * padding, codeSize + 2 * padding, sideSize + 2 * padding, textHeight + 2 * padding + 2)
-  const top = position === 'top' ? inset : h - inset - panelHeight
+  // Group photo: a plain box under the card with No, ID and Name; three people to a column, more columns as the group grows.
+  const people = attendanceCard ? attendance?.group : undefined
+  let peopleBox
+  if (people?.length) {
+    // One column for up to three people, otherwise two: more columns would cut the IDs and names short, so a big group grows the box downwards instead.
+    const count = people.length, columns = count <= 3 ? 1 : 2, rows = Math.ceil(count / columns)
+    const size = rows <= 3 ? 11 : rows <= 5 ? 10 : rows <= 8 ? 9 : 8.5, line = Math.round(size * 1.5)
+    peopleBox = { count, columns, rows, size, line, height: 2 * padding + line * (rows + 1) - (line - size) + 2, gap: 6 }
+  }
+  const boxSpace = peopleBox ? peopleBox.height + peopleBox.gap : 0
+  const top = position === 'top' ? inset : h - inset - panelHeight - boxSpace
 
   // Card and GeoZiptag tab are one outline, filled once so the translucent
   // background stays even where they join. The tab rises from the card's
@@ -1198,6 +1215,48 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
   ctx.stroke()
   ctx.restore()
 
+  if (peopleBox) {
+    const { count, columns, rows, size, line, height, gap } = peopleBox
+    const boxTop = position === 'top' ? top + panelHeight + tabHeight + gap : top + panelHeight + gap
+    ctx.save()
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = position === 'top' ? -2 : 2
+    ctx.fillStyle = colors.card
+    rounded(inset, boxTop, width, height)
+    ctx.fill()
+    ctx.shadowColor = 'transparent'
+    ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = colors.text
+    const inner = width - 2 * padding, columnGap = 14, columnWidth = (inner - columnGap * (columns - 1)) / columns
+    ctx.font = `600 ${size}px ${stampFace}`
+    const numberWidth = ctx.measureText('00').width + 6
+    ctx.font = `700 ${size}px ${stampFace}`
+    const idWidth = Math.min(columnWidth * 0.5, Math.max(...people.map(person => ctx.measureText(person.id).width)) + 8)
+    const fit = (text, room, font) => {
+      ctx.font = font
+      if (ctx.measureText(text).width <= room) return text
+      const chars = Array.from(text)
+      while (chars.length && ctx.measureText(chars.join('') + '…').width > room) chars.pop()
+      return chars.join('').trimEnd() + '…'
+    }
+    for (let column = 0; column < columns; column++) {
+      const x = inset + padding + column * (columnWidth + columnGap), nameX = x + numberWidth + idWidth, nameRoom = columnWidth - numberWidth - idWidth
+      const heading = boxTop + padding
+      ctx.font = `700 ${size}px ${stampFace}`
+      ctx.fillText('No', x, heading); ctx.fillText('ID', x + numberWidth, heading); ctx.fillText('Name', nameX, heading)
+      for (let row = 0; row < rows; row++) {
+        const index = column * rows + row
+        if (index >= count) break
+        const y = heading + line * (row + 1)
+        ctx.font = `600 ${size}px ${stampFace}`
+        ctx.fillText(String(index + 1), x, y)
+        ctx.font = `700 ${size}px ${stampFace}`
+        ctx.fillText(fit(people[index].id, idWidth - 4, `700 ${size}px ${stampFace}`), x + numberWidth, y)
+        ctx.fillText(fit(people[index].name || '', nameRoom, `600 ${size}px ${stampFace}`), nameX, y)
+        ctx.font = `600 ${size}px ${stampFace}`
+      }
+    }
+    ctx.restore()
+  }
+
   if (accentBar) {
     ctx.fillStyle = colors.accent
     rounded(inset + padding, top + padding + 1, accentBar, panelHeight - 2 * padding - 2, 1.5)
@@ -1207,20 +1266,20 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
   if (attendanceCard) {
     // Status tile: LOG IN (green) or LOG OUT (orange), the time large and the date.
     const x = inset + padding, y = top + (panelHeight - mapSize) / 2, size = mapSize, band = 24
-    const out = attendance?.action === 'out'
+    const out = attendance?.action === 'out', mixed = attendance?.action === 'mixed'
     const [clock, meridiem = ''] = zoned.hm.format(date).split(/\s+/)
     ctx.save()
     rounded(x, y, size, size, 8)
     ctx.clip()
     ctx.fillStyle = '#fbf8f2'
     ctx.fillRect(x, y, size, size)
-    ctx.fillStyle = !attendance?.id ? '#6b7275' : weekOff ? '#2f6fd1' : out ? '#d9772b' : '#1f8a52'
+    ctx.fillStyle = !attendance?.id ? '#6b7275' : weekOff ? '#2f6fd1' : mixed ? '#5f6b73' : out ? '#d9772b' : '#1f8a52'
     ctx.fillRect(x, y, size, band)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = '#ffffff'
     ctx.font = `800 11.5px ${stampFace}`
-    ctx.fillText(!attendance?.id ? 'NO ID' : weekOff ? 'WEEK OFF' : out ? 'LOG OUT' : 'LOG IN', x + size / 2, y + band / 2 + 0.5)
+    ctx.fillText(!attendance?.id ? 'NO ID' : weekOff ? 'WEEK OFF' : mixed ? 'LOG IN/OUT' : out ? 'LOG OUT' : 'LOG IN', x + size / 2, y + band / 2 + 0.5)
     ctx.fillStyle = '#16191a'
     ctx.font = `700 27px ${stampFace}`
     ctx.fillText(clock, x + size / 2, y + band + 19)
@@ -2564,6 +2623,10 @@ let register = loadJson(registerKey, [])
 if (!Array.isArray(register)) register = []
 let selectedEmployeeId = employees.me || ''   // each launch starts with your own ID
 let logOverride                                 // 'in' or 'out' chosen in the picker for the next photo
+// Group photo: several people in one photo, in the order they were ticked (at most GROUP_MAX). Off at every launch.
+const GROUP_MAX = 20
+let groupMode = false, groupIds = []
+const groupPeople = () => groupMode ? groupIds.map(id => allEmployees().find(entry => entry.id === id)).filter(Boolean) : []
 
 function employeeById(id) {
   return employees.list.find(entry => entry.id === id) || (id ? { id, name: '' } : undefined)
@@ -2586,14 +2649,40 @@ function suggestedLog(id) {
   return last && new Date(last.time).toDateString() === now.toDateString() && last.action === 'in' ? 'out' : 'in'
 }
 const logWord = (action) => action === 'weekoff' ? 'Week off' : action === 'out' ? 'Log out' : 'Log in'
+// The section line shown on a group card: "Temple Staff › Kitchen" when everyone shares it, else nothing.
+function groupSectionLabel(people) {
+  const first = people[0], section = sectionOf(first)
+  if (!section || people.some(person => sectionOf(person) !== section)) return ''
+  const sub = subOf(first), sameSub = sub && people.every(person => subOf(person) === sub)
+  return sameSub ? `${sectionName(section)} › ${subName(section, sub)}` : sectionName(section)
+}
 function currentAttendance() {
+  const group = usesEmployee() ? groupPeople() : []
+  if (group.length >= 2) {
+    const now = new Date(), weekoff = preferences.template === 'weekoff'
+    const people = group.map(person => {
+      const action = weekoff ? 'weekoff' : logOverride || suggestedLog(person.id)
+      return { id: person.id, name: person.name || '', action, source: weekoff ? weekoffSource(person.id) : undefined,
+        status: weekoff ? { kind: 'weekoff', label: 'WEEK OFF', minutes: 0 } : attendanceStatus(person, action, now) }
+    })
+    const same = people.every(person => person.action === people[0].action)
+    return { id: people[0].id, name: people[0].name, action: same ? people[0].action : 'mixed', group: people, groupLabel: groupSectionLabel(group) }
+  }
   if (!usesEmployee() || !selectedEmployeeId) return undefined
   const person = allEmployees().find(entry => entry.id === selectedEmployeeId) || employeeById(selectedEmployeeId)
   if (preferences.template === 'weekoff') return { id: person.id, name: person.name || '', action: 'weekoff', source: weekoffSource(person.id), status: { kind: 'weekoff', label: 'WEEK OFF', minutes: 0 } }
   const action = logOverride || suggestedLog(person.id)
   return { id: person.id, name: person.name || '', action, status: attendanceStatus(person, action, new Date()) }
 }
-function recordAttendance(attendance, { date, snapshot, address, file, photo }) {
+// One photo with several people: one register row per person (each with their own Log in / Log out and status), all sharing the photo.
+function recordAttendance(attendance, details) {
+  if (!attendance.group) return recordOne(attendance, details)
+  const size = attendance.group.length
+  const copies = attendance.group.map((person, index) => index === 0 ? details.photo : details.photo && proofCopy(details.photo))
+  const all = attendance.group.map((person, index) => recordOne(person, { ...details, photo: copies[index], groupSize: size }))
+  return { row: all[0].row, queued: all[0].queued, all }
+}
+function recordOne(attendance, { date, snapshot, address, file, photo, groupSize }) {
   const zoned = timeAt(snapshot)
   const row = {
     id: attendance.id, name: attendance.name, action: attendance.action, time: date.toISOString(),
@@ -2602,10 +2691,12 @@ function recordAttendance(attendance, { date, snapshot, address, file, photo }) 
     lat: snapshot?.lat, lon: snapshot?.lon, file,
     shift: (() => { const person = allEmployees().find(entry => entry.id === attendance.id), shift = person && effective(person, date).shift; return shift ? `${shift.start}-${shift.end}` : '' })(),
     status: attendance.status?.label || '', source: attendance.source,
-    section: allEmployees().find(entry => entry.id === attendance.id)?.section || ''
+    section: allEmployees().find(entry => entry.id === attendance.id)?.section || '',
+    sub: allEmployees().find(entry => entry.id === attendance.id)?.sub || '',
+    group: groupSize > 1 ? groupSize : undefined   // people in the same photo (kept on this phone)
   }
   register.push(row)
-  const queued = queueForTeam(row, photo)
+  const queued = queueForTeam((({ group, ...rest }) => rest)(row), photo)
   if (register.length > 5000) register = register.slice(-5000)
   try { localStorage.setItem(registerKey, JSON.stringify(register)) } catch {}
   logOverride = undefined   // the next photo for this ID suggests the opposite action
@@ -2628,28 +2719,32 @@ function toastHide(toast) {
 }
 // After an attendance photo: "Logged in 10:14 · Undo" for a few seconds. Undo removes that entry and its photo.
 let undoTimer
-function showUndo(attendance, entry, { row, queued }) {
+function showUndo(attendance, entry, logged) {
+  const { row } = logged, parts = logged.all || [logged]
   const toast = $('undoToast')
   clearTimeout(undoTimer)
-  $('undoText').textContent = `${attendance.action === 'weekoff' ? 'Week off' : attendance.action === 'out' ? 'Logged out' : 'Logged in'} · ${row.clock.slice(0, 5)} · ${attendance.id}`
+  const word = attendance.action === 'weekoff' ? 'Week off' : attendance.action === 'out' ? 'Logged out' : attendance.action === 'mixed' ? 'Logged' : 'Logged in'
+  $('undoText').textContent = attendance.group ? `${word} · ${attendance.group.length} people · ${row.clock.slice(0, 5)}` : `${word} · ${row.clock.slice(0, 5)} · ${attendance.id}`
   toastShow(toast)
   $('undoButton').onclick = async () => {
     toastHide(toast)
     clearTimeout(undoTimer)
-    const at = register.indexOf(row)
-    if (at >= 0) register.splice(at, 1)
-    try { localStorage.setItem(registerKey, JSON.stringify(register)) } catch {}
     let sent = true
-    if (queued) {
-      const index = teamQueue.indexOf(queued)
-      if (index >= 0) { teamQueue.splice(index, 1); saveQueue(); photoStore.removeUpload(queued.ref); updateTeamSummary(); sent = false }
-    } else sent = false
+    for (const part of parts) {
+      const at = register.indexOf(part.row)
+      if (at >= 0) register.splice(at, 1)
+      if (part.queued) {
+        const index = teamQueue.indexOf(part.queued)
+        if (index >= 0) { teamQueue.splice(index, 1); saveQueue(); photoStore.removeUpload(part.queued.ref); updateTeamSummary(); sent = false }
+      } else sent = false
+    }
+    try { localStorage.setItem(registerKey, JSON.stringify(register)) } catch {}
     if (photoHistory.includes(entry)) {
       await deleteEntry(entry)
       if (!$('review').hidden) closePhotoView()
     }
     updateEmployeeSummary(); showLogChoice(); renderLiveStamp()
-    message(sent ? 'Removed here. It was already sent to your team’s register.' : `${logWord(attendance.action)} undone`, sent ? 5000 : 2500)
+    message(sent ? 'Removed here. It was already sent to your team’s register.' : `${attendance.group ? 'Group photo' : logWord(attendance.action)} undone`, sent ? 5000 : 2500)
   }
   undoTimer = setTimeout(() => toastHide(toast), 7000)
 }
@@ -2678,11 +2773,25 @@ function makeWheelItem(text, { small = false, none = false, role = 'option', dat
   return item
 }
 function setWheel(wheel, index, instant = true) {
+  clearTimeout(wheelTimer)   // a pending "settled" check from before must not undo this move
   wheelQuiet.add(wheel.id)   // our own move: the wheel's scroll handler must not treat it as a user choice
   wheel.scrollTo({ top: index * wheelItem, behavior: instant ? 'auto' : 'smooth' })
   setTimeout(() => wheelQuiet.delete(wheel.id), 160)
 }
 let wheelFilter = ''
+// The picker can be narrowed to one section (and one sub-section): 'all', a section id or 'none' (Unassigned).
+const wheelSecKey = 'geoziptagWheelSection'
+let { s: wheelSec = 'all', u: wheelSub = '' } = loadJson(wheelSecKey, {}) || {}
+const saveWheelSec = () => { try { localStorage.setItem(wheelSecKey, JSON.stringify({ s: wheelSec, u: wheelSub })) } catch {} }
+const inWheelSection = (entry) => {
+  if (!entry) return false
+  if (wheelSec === 'all') return true
+  const section = sectionOf(entry)
+  if (wheelSec === 'none') return !section
+  if (section !== wheelSec) return false
+  if (!wheelSub) return true
+  return wheelSub === 'none' ? !subOf(entry) : subOf(entry) === wheelSub
+}
 function wheelList() {
   const all = allEmployees(), query = wheelFilter.trim().toLowerCase()
   const entries = [{ kind: 'none', id: '', name: '' }]
@@ -2695,13 +2804,103 @@ function wheelList() {
   for (const [prefix, list] of groups) {
     for (const entry of list) {
       if (entry.active === false && entry.id !== selectedEmployeeId) continue
+      if (!inWheelSection(entry)) continue   // only the chosen section and sub-section
       if (!query || entry.id.toLowerCase().includes(query) || (entry.name || '').toLowerCase().includes(query)) entries.push({ kind: 'emp', ...entry })
     }
     const next = nextId(prefix, new Set(all.map(entry => entry.id)))
-    if (!query && next) entries.push({ kind: 'add', id: '', name: '', prefix, next })   // "+" below the last ID of each series
+    if (!query && next && (wheelSec === 'all' || list.some(inWheelSection))) entries.push({ kind: 'add', id: '', name: '', prefix, next })   // "+" below the last ID of each series
+  }
+  if (!query && wheelSec !== 'all' && !entries.some(entry => entry.kind === 'emp')) {   // nobody here: say so, and offer to add someone (continuing the latest ID series)
+    const lastId = [...all].reverse().find(entry => splitId(entry.id).digits)?.id
+    const prefix = lastId ? splitId(lastId).prefix : ''
+    return [entries[0], { kind: 'add', id: '', name: '', prefix, next: lastId ? nextId(prefix, new Set(all.map(entry => entry.id))) : '', label: 'Add employee' }]
   }
   return entries
 }
+function renderWheelSections() {
+  if (wheelSec !== 'all' && wheelSec !== 'none' && !sections.some(item => item.id === wheelSec)) { wheelSec = 'all'; wheelSub = '' }
+  if (wheelSub && wheelSub !== 'none' && !subsOf(wheelSec).some(item => item.id === wheelSub)) wheelSub = ''
+  const host = $('wheelSections')
+  host.hidden = !sections.length
+  if (host.hidden) return
+  const chipFor = (label, on, pick, extra = '') => {
+    const button = document.createElement('button')
+    button.type = 'button'; button.className = `sec-chip${extra}${on ? ' on' : ''}`; button.textContent = label; button.setAttribute('aria-pressed', String(on))
+    button.addEventListener('click', pick)
+    return button
+  }
+  const line = (items, extra = '') => { const row = document.createElement('div'); row.className = `sec-scroll${extra}`; row.append(...items); return row }
+  const choose = (section, sub = '') => {
+    wheelSec = section; wheelSub = sub; saveWheelSec(); prepareEmployeePicker(true)
+    if (!groupMode && selectedEmployeeId && !inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) {   // the current person is outside: the first one here takes over, or nobody if the section is empty
+      const first = wheelEntries.find(entry => entry.kind === 'emp')
+      selectedEmployeeId = first ? first.id : ''; logOverride = undefined
+      prepareEmployeePicker(true); updateEmployeeSummary(); showLogChoice(); renderLiveStamp()
+    }
+  }
+  const rows = [line([
+    chipFor('All', wheelSec === 'all', () => choose('all')),
+    ...sections.map(item => chipFor(item.name, wheelSec === item.id, () => choose(item.id))),
+    chipFor('Unassigned', wheelSec === 'none', () => choose('none'))
+  ])]
+  if (wheelSec !== 'all' && wheelSec !== 'none' && subsOf(wheelSec).length) {
+    rows.push(line([
+      chipFor(`All ${sectionName(wheelSec)}`, !wheelSub, () => choose(wheelSec), ' sub'),
+      ...subsOf(wheelSec).map(item => chipFor(item.name, wheelSub === item.id, () => choose(wheelSec, item.id), ' sub')),
+      chipFor('No sub-section', wheelSub === 'none', () => choose(wheelSec, 'none'), ' sub')
+    ], ' sub'))
+  }
+  host.replaceChildren(...rows)
+}
+function renderGroupPanel() {
+  const heads = document.querySelector('#employeePicker .wheel-heads')
+  $('groupToggle').checked = groupMode
+  $('groupPanel').hidden = !groupMode
+  heads.hidden = $('wheelRows').hidden = groupMode
+  if (!groupMode) return
+  $('wheelEditButton').disabled = true
+  groupIds = groupIds.filter(id => allEmployees().some(entry => entry.id === id))   // someone deleted meanwhile
+  const shown = wheelList().filter(entry => entry.kind === 'emp')
+  const rows = shown.map(entry => {
+    const place = groupIds.indexOf(entry.id)
+    const button = document.createElement('button')
+    button.type = 'button'; button.className = 'group-item'; button.setAttribute('aria-pressed', String(place >= 0))
+    const number = el('span', 'num', place >= 0 ? String(place + 1) : '')
+    button.append(number, el('span', 'gid', entry.id), el('span', 'gname', entry.name || ''))
+    button.addEventListener('click', () => toggleGroupPerson(entry.id))
+    return button
+  })
+  $('groupList').replaceChildren(...(rows.length ? rows : [el('p', 'group-empty', 'Nobody here yet.')]))
+  $('groupCount').textContent = `${groupIds.length} selected (most ${GROUP_MAX})`
+  $('groupAll').hidden = !shown.length
+  $('groupLog').querySelectorAll('[data-glog]').forEach(button => button.setAttribute('aria-pressed', String((logOverride || '') === button.dataset.glog)))
+}
+function groupChanged() {
+  renderGroupPanel(); showLogChoice(); updateEmployeeSummary(); renderLiveStamp()
+}
+function toggleGroupPerson(id) {
+  const at = groupIds.indexOf(id)
+  if (at >= 0) groupIds.splice(at, 1)
+  else if (groupIds.length >= GROUP_MAX) { message(`A group photo holds up to ${GROUP_MAX} people`, 2500); return }
+  else groupIds.push(id)
+  haptic(); groupChanged()
+}
+$('groupAll').addEventListener('click', () => {
+  for (const entry of wheelList().filter(entry => entry.kind === 'emp')) if (!groupIds.includes(entry.id) && groupIds.length < GROUP_MAX) groupIds.push(entry.id)
+  groupChanged()
+})
+$('groupToggle').addEventListener('change', () => {
+  groupMode = $('groupToggle').checked
+  if (groupMode) groupIds = selectedEmployeeId ? [selectedEmployeeId] : []
+  logOverride = undefined
+  prepareEmployeePicker(true); showLogChoice(); updateEmployeeSummary(); renderLiveStamp()
+})
+$('groupLog').addEventListener('click', event => {
+  const button = event.target.closest('[data-glog]')
+  if (!button) return
+  logOverride = button.dataset.glog || undefined
+  groupChanged()
+})
 function prepareEmployeePicker(keepPlace = false) {
   // Picking an employee is attendance: switch the stamp to the Attendance style.
   if (!usesEmployee()) {
@@ -2710,12 +2909,14 @@ function prepareEmployeePicker(keepPlace = false) {
     radio.dispatchEvent(new Event('change'))
   }
   if (!keepPlace) { wheelFilter = ''; $('wheelSearch').value = ''; $('wheelSearchRow').hidden = true }
+  if (!keepPlace && selectedEmployeeId && wheelSec !== 'all' && !inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) { wheelSec = 'all'; wheelSub = ''; saveWheelSec() }   // opening on someone outside the remembered filter shows everyone
+  renderWheelSections()
   wheelEntries = wheelList()
   const [idWheel, nameWheel, actionWheel] = wheelIds()
   const click = (wheel, index) => item => item.addEventListener('click', () => wheel.scrollTo({ top: index * wheelItem, behavior: 'smooth' }))
-  const addNext = (entry) => openEmpEdit(undefined, { prefill: entry.next })   // the editor opens with the next ID; the check mark adds it
+  const addNext = (entry) => openEmpEdit(undefined, { prefill: entry.next, section: wheelSec !== 'all' && wheelSec !== 'none' ? wheelSec : '', sub: wheelSub && wheelSub !== 'none' ? wheelSub : '' })   // the editor opens with the next ID; the check mark adds it
   idWheel.replaceChildren(...wheelEntries.map((entry, index) => {
-    const item = makeWheelItem(entry.kind === 'add' ? `+ Add ${entry.next}` : entry.id || 'No ID', { none: entry.kind !== 'emp' })
+    const item = makeWheelItem(entry.kind === 'add' ? (entry.label ? `+ ${entry.label}` : `+ Add ${entry.next}`) : entry.id || 'No ID', { none: entry.kind !== 'emp' })
     if (entry.kind === 'add') { item.classList.add('add'); item.addEventListener('click', () => addNext(entry)); return item }
     click(idWheel, index)(item)
     return item
@@ -2735,12 +2936,19 @@ function prepareEmployeePicker(keepPlace = false) {
   setWheel(idWheel, index); setWheel(nameWheel, index)
   styleWheels()
   showLogChoice()
+  renderGroupPanel()
 }
 $('wheelEditButton').addEventListener('click', () => {
   const entry = wheelEntries[Math.round($('employeeWheel').scrollTop / wheelItem)]
   if (entry?.kind === 'emp') openEmpEdit(allEmployees().find(item => item.id === entry.id))
 })
 $('wheelClose').addEventListener('click', () => $('employeePicker').close())
+// A tap anywhere outside the sheet closes it.
+$('employeePicker').addEventListener('click', (event) => {
+  if (event.target !== $('employeePicker')) return   // only a tap on the dimmed area itself
+  const box = $('employeePicker').getBoundingClientRect()
+  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) $('employeePicker').close()
+})
 // The magnifier in the picker's header: filter the wheels by ID or name.
 $('wheelSearchToggle').addEventListener('click', () => {
   const row = $('wheelSearchRow')
@@ -2751,7 +2959,7 @@ $('wheelSearch').addEventListener('input', () => {
   wheelFilter = $('wheelSearch').value
   prepareEmployeePicker(true)
   const first = wheelEntries.find(entry => entry.kind === 'emp')
-  if (wheelFilter.trim() && first) {   // the first match is selected and in the middle
+  if (!groupMode && wheelFilter.trim() && first) {   // the first match is selected and in the middle
     selectedEmployeeId = first.id; logOverride = undefined
     const at = wheelEntries.indexOf(first)
     setWheel($('employeeWheel'), at); setWheel($('nameWheel'), at)
@@ -2776,9 +2984,15 @@ for (const [wheel, other] of [[$('employeeWheel'), $('nameWheel')], [$('nameWhee
   wheel.addEventListener('scroll', () => {
     styleWheels()
     if (wheelQuiet.has(wheel.id)) return
-    if (Math.abs(other.scrollTop - wheel.scrollTop) > 1) setWheel(other, wheel.scrollTop / wheelItem)
+    if (Math.abs(other.scrollTop - wheel.scrollTop) > 1) {
+      // The follower must not snap on its own while the finger moves the leader (iPhone then leaves it half a row off): snapping is off until things settle.
+      wheelQuiet.add(other.id); other.style.scrollSnapType = 'none'; other.scrollTop = wheel.scrollTop
+      setTimeout(() => wheelQuiet.delete(other.id), 60)
+    }
     clearTimeout(wheelTimer)
     wheelTimer = setTimeout(() => {
+      const row = Math.round(wheel.scrollTop / wheelItem) * wheelItem   // settled: both wheels sit exactly on the same row
+      for (const one of [wheel, other]) { wheelQuiet.add(one.id); one.style.scrollSnapType = ''; if (Math.abs(one.scrollTop - row) > 1) one.scrollTop = row; setTimeout(() => wheelQuiet.delete(one.id), 120) }
       const entry = wheelEntries[Math.round(wheel.scrollTop / wheelItem)]
       if (!entry || entry.kind === 'add' || entry.id === selectedEmployeeId) return   // the "+" rows are buttons, not people
       selectedEmployeeId = entry.id
@@ -2810,6 +3024,11 @@ function showLogChoice() {
   wheel.querySelectorAll('[data-log]').forEach(item => item.setAttribute('aria-pressed', String(attendance?.action === item.dataset.log)))
   if (attendance && Math.round(wheel.scrollTop / wheelItem) !== (attendance.action === 'out' ? 1 : 0)) setWheel(wheel, attendance.action === 'out' ? 1 : 0)
   const last = attendance && [...register].reverse().find(row => row.id === attendance.id)
+  if (attendance?.group) {
+    const ins = attendance.group.filter(person => person.action === 'in').length, outs = attendance.group.filter(person => person.action === 'out').length
+    $('logHint').textContent = attendance.group[0].action === 'weekoff' ? `Week off for ${attendance.group.length} people` : [ins && `Log in for ${ins}`, outs && `Log out for ${outs}`].filter(Boolean).join(' · ')
+    return
+  }
   $('logHint').textContent = !attendance ? 'Photos will have no employee ID.'
     : last ? `Last: ${logWord(last.action)} on ${last.date} at ${last.clock.slice(0, 5)}` : 'No entries yet for this ID.'
 }
@@ -2965,6 +3184,11 @@ if (!Array.isArray(sections)) { sections = DEFAULT_SECTIONS.map(item => ({ ...it
 const sectionName = (id) => sections.find(item => item.id === id)?.name || ''
 const sectionOf = (entry) => entry && sections.some(item => item.id === entry.section) ? entry.section : ''   // '' = Unassigned
 const rowSection = (row) => sections.some(item => item.id === row.section) ? row.section : ''
+// One level of sub-sections under a section (for example Temple Staff > Kitchen). Each section may carry `subs: [{id, name}]`.
+const subsOf = (sectionId) => sections.find(item => item.id === sectionId)?.subs || []
+const subOf = (entry) => { const section = sectionOf(entry); return section && subsOf(section).some(item => item.id === entry.sub) ? entry.sub : '' }
+const rowSub = (row) => { const section = rowSection(row); return section && subsOf(section).some(item => item.id === row.sub) ? row.sub : '' }
+const subName = (sectionId, subId) => subsOf(sectionId).find(item => item.id === subId)?.name || ''
 
 // Shifts: named, with a start and end time (an end before the start means it runs past midnight).
 const shiftKey = 'geoziptagShifts'
@@ -3205,7 +3429,14 @@ $('eePassportFile').addEventListener('change', async () => {
   try { editState.passport = await passportFromFile(file); showPassport() } catch { message('That photo could not be read.', 3000) }
 })
 $('eePassportClear').addEventListener('click', () => { editState.passport = null; showPassport(); haptic() })
-function openEmpEdit(entry, { prefill = '' } = {}) {
+function fillSubChoices(selected) {
+  const subs = subsOf($('eeSection').value)
+  $('eeSub').replaceChildren(new Option('None', ''), ...subs.map(item => new Option(item.name, item.id)))
+  $('eeSub').value = subs.some(item => item.id === selected) ? selected : ''
+  $('eeSubRow').hidden = !subs.length
+}
+$('eeSection').addEventListener('change', () => fillSubChoices(''))
+function openEmpEdit(entry, { prefill = '', section = '', sub = '' } = {}) {
   const isNew = !entry
   const roster = entry?.roster
   editState = { passport: undefined, orig: entry, isNew, off: new Set(entry?.off || []), shift: entry?.shift ? { ...entry.shift } : undefined,
@@ -3217,8 +3448,9 @@ function openEmpEdit(entry, { prefill = '' } = {}) {
   {
     // New people join the section of the series they continue (same ID prefix), else the section being viewed.
     const series = prefill ? allEmployees().filter(other => splitId(other.id).prefix === splitId(prefill).prefix).map(sectionOf).filter(Boolean).pop() : ''
-    $('eeSection').value = entry ? sectionOf(entry) : series || (hubSection !== 'all' && hubSection !== 'none' ? hubSection : '')
+    $('eeSection').value = entry ? sectionOf(entry) : section || series || (hubSection !== 'all' && hubSection !== 'none' ? hubSection : '')
   }
+  fillSubChoices(entry ? subOf(entry) : sub && $('eeSection').value === section ? sub : (hubSub && hubSub !== 'none' && $('eeSection').value === hubSection ? hubSub : ''))
   $('eeActive').checked = entry?.active !== false
   $('eeMine').checked = !!entry && employees.me === entry.id
   $('eeDelete').hidden = isNew
@@ -3251,7 +3483,7 @@ $('eeSave').addEventListener('click', () => {
   if ((!orig || id !== orig.id) && allEmployees().some(other => other.id === id)) { message(`${id} is already in the list.`, 3500); $('eeId').focus(); return }
   const shift = editState.shift && !editState.shift.id ? { ...editState.shift, ...empTimes.get() } : editState.shift
   const rot = editState.roster, rotating = rot.on && rot.steps.length
-  const patch = { id, name, section: $('eeSection').value || undefined, off: rotating ? undefined : [...editState.off].sort(), shift: rotating ? undefined : shift, active: $('eeActive').checked ? undefined : false,
+  const patch = { id, name, section: $('eeSection').value || undefined, sub: $('eeSection').value && $('eeSub').value ? $('eeSub').value : undefined, off: rotating ? undefined : [...editState.off].sort(), shift: rotating ? undefined : shift, active: $('eeActive').checked ? undefined : false,
     roster: rotating ? { every: rot.every, from: rot.from, steps: rot.steps.map(step => tidy({ ...step })) } : undefined }
   if (editState.orig) {
     updateEmployee(orig.id, { ...patch, off: patch.off?.length ? patch.off : undefined })
@@ -3336,7 +3568,7 @@ $('seDelete').addEventListener('click', () => {
 
 // ---- The Attendance area ----
 const hubPages = { employees: 'Employees', shifts: 'Shifts', register: 'Register', team: 'Team' }
-let hubPage = 'employees', hubEditing = false, hubSection = 'all'
+let hubPage = 'employees', hubEditing = false, hubSection = 'all', hubSub = ''
 const hubSelected = new Set()
 function hubGroupHeading(text) {
   const heading = document.createElement('h4'); heading.className = 'hub-section'; heading.textContent = text; return heading
@@ -3414,19 +3646,22 @@ function renderHubEmployees() {
     return
   }
   const q = hubQuery.trim().toLowerCase()
-  const inView = all.filter(entry => inSection(hubSection, sectionOf(entry)))
+  const inView = viewEmployees()
   const shown = q ? inView.filter(entry => entry.id.toLowerCase().includes(q) || (entry.name || '').toLowerCase().includes(q)) : inView
   if (!shown.length) { box.append(el('p', 'hint hub-empty', q ? `No one matches "${hubQuery.trim()}".` : hubSection === 'all' ? 'No employees yet.' : 'No one in this section yet. Open a person and choose this section, or use Edit to move several at once.')); return }
-  // Groups follow the sections (then Unassigned); with no sections they follow the ID prefix, as before.
-  const keyOf = (entry) => sections.length ? (sectionOf(entry) || 'none') : splitId(entry.id).prefix
+  // Groups follow the sections and their sub-sections (then Unassigned); with no sections they follow the ID prefix, as before.
+  const keyOf = (entry) => sections.length ? `${sectionOf(entry) || 'none'}|${subOf(entry)}` : splitId(entry.id).prefix
   const groups = new Map()
-  if (sections.length) for (const item of sections) groups.set(item.id, [])
+  if (sections.length) for (const item of sections) { groups.set(`${item.id}|`, []); for (const sub of item.subs || []) groups.set(`${item.id}|${sub.id}`, []) }
   for (const entry of shown) { const key = keyOf(entry); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(entry) }
+  const headed = sections.length ? hubSection === 'all' || (hubSection !== 'none' && !hubSub && subsOf(hubSection).length > 0) : hubSection === 'all'
   for (const [key, entries] of [...groups]) {
     if (!entries.length) { groups.delete(key); continue }
-    if (hubSection === 'all' && (groups.size > 1 || key)) {
+    if (headed && (groups.size > 1 || key)) {
       const heading = el('h4', 'hub-section')
-      heading.append(el('span', undefined, sections.length ? (key === 'none' ? 'Unassigned' : sectionName(key)) : (key || 'IDs')), el('em', undefined, String(entries.length)))
+      const [sec, sub] = key.split('|')
+      const label = sections.length ? (sec === 'none' ? 'Unassigned' : `${sectionName(sec)}${sub ? ` › ${subName(sec, sub)}` : ''}`) : (key || 'IDs')
+      heading.append(el('span', undefined, label), el('em', undefined, String(entries.length)))
       box.append(heading)
     }
     const list = el('div', 'alarm-list')
@@ -3542,24 +3777,35 @@ function renderHubHero() {
   }
 }
 const inSection = (key, value) => key === 'all' || (value || 'none') === key
-const viewEmployees = () => allEmployees().filter(entry => inSection(hubSection, sectionOf(entry)))
-const viewRegister = () => register.filter(row => inSection(hubSection, rowSection(row)))
-let secEditing = false
+const inSub = (value) => !hubSub || (hubSub === 'none' ? !value : value === hubSub)
+const viewEmployees = () => allEmployees().filter(entry => inSection(hubSection, sectionOf(entry)) && inSub(subOf(entry)))
+const viewRegister = () => register.filter(row => inSection(hubSection, rowSection(row)) && inSub(rowSub(row)))
+let secEditing = false, editSection = ''
 function renderSectionChips() {
   const box = $('hubSections'), show = hubPage === 'employees' || hubPage === 'register'
   box.hidden = !show
   if (!show) { secEditing = false; return }
   box.replaceChildren()
-  if (hubSection !== 'all' && hubSection !== 'none' && !sections.some(item => item.id === hubSection)) hubSection = 'all'
-  const scroller = el('div', 'sec-scroll')
+  if (hubSection !== 'all' && hubSection !== 'none' && !sections.some(item => item.id === hubSection)) { hubSection = 'all'; hubSub = '' }
+  if (hubSub && hubSub !== 'none' && !subsOf(hubSection).some(item => item.id === hubSub)) hubSub = ''
+  if (hubSection === 'all' || hubSection === 'none') hubSub = ''
+  if (secEditing && !sections.some(item => item.id === editSection)) editSection = (sections.find(item => item.id === hubSection) || sections[0])?.id || ''
+  const line = el('div', 'sec-line'), scroller = el('div', 'sec-scroll')
   const count = (key) => hubPage === 'employees' ? allEmployees().filter(entry => inSection(key, sectionOf(entry))).length : register.filter(row => inSection(key, rowSection(row))).length
   if (secEditing) {
-    // Edit mode: each section is a name you can change, with a delete icon; Add makes a new one.
+    // Edit mode: each section is a name you can change, with a delete icon; Add makes a new one. Tapping a name also
+    // shows that section's sub-sections underneath, to edit the same way.
     for (const item of sections) {
-      const chip = el('span', 'sec-chip editing')
+      const chip = el('span', `sec-chip editing${item.id === editSection ? ' current' : ''}`)
       const input = el('input'); input.type = 'text'; input.maxLength = 40; input.value = item.name; input.size = Math.max(4, item.name.length); input.setAttribute('aria-label', 'Section name')
       input.addEventListener('input', () => { input.size = Math.max(4, input.value.length) })
       input.addEventListener('change', () => renameSection(item.id, input))
+      input.addEventListener('focus', () => {
+        if (editSection === item.id) return
+        editSection = item.id
+        box.querySelectorAll('.sec-line:not(.sub) .sec-chip.editing').forEach(node => node.classList.toggle('current', node === chip))
+        renderSubLine()
+      })
       input.addEventListener('keydown', event => { if (event.key === 'Enter') input.blur() })
       const del = el('button', 'sec-x'); del.type = 'button'; del.setAttribute('aria-label', `Delete ${item.name}`); del.append(empIcon('trash'))
       del.addEventListener('click', () => deleteSection(item.id))
@@ -3573,7 +3819,7 @@ function renderSectionChips() {
     const chipFor = (key, label) => {
       const button = el('button', 'sec-chip'); button.type = 'button'; button.setAttribute('aria-pressed', String(hubSection === key))
       button.append(document.createTextNode(label), el('em', undefined, String(count(key))))
-      button.addEventListener('click', () => { hubSection = key; hubSelected.clear(); refreshHub(); haptic() })
+      button.addEventListener('click', () => { hubSection = key; hubSub = ''; hubSelected.clear(); refreshHub(); haptic() })
       scroller.append(button)
     }
     chipFor('all', 'All')
@@ -3584,7 +3830,50 @@ function renderSectionChips() {
   manage.setAttribute('aria-label', secEditing ? 'Done editing sections' : 'Edit sections'); manage.setAttribute('aria-pressed', String(secEditing))
   manage.append(empIcon(secEditing ? 'check' : 'edit'))
   manage.addEventListener('click', () => { secEditing = !secEditing; renderSectionChips(); haptic() })
-  box.append(scroller, manage)
+  line.append(scroller, manage)
+  box.append(line)
+  renderSubLine()
+}
+// The second row: the sub-sections of the chosen section (to pick one), or, in edit mode, of the section being edited (to rename, delete or add).
+function renderSubLine() {
+  const box = $('hubSections')
+  box.querySelector('.sec-sub-wrap')?.remove()
+  const wrap = el('div', 'sec-sub-wrap'), scroller = el('div', 'sec-scroll sub')
+  if (secEditing) {
+    const section = sections.find(item => item.id === editSection)
+    if (!section) return
+    wrap.append(el('div', 'sec-caption', `Sub-sections of ${section.name}`))
+    for (const sub of section.subs || []) {
+      const chip = el('span', 'sec-chip editing')
+      const input = el('input'); input.type = 'text'; input.maxLength = 40; input.value = sub.name; input.size = Math.max(4, sub.name.length); input.setAttribute('aria-label', 'Sub-section name')
+      input.addEventListener('input', () => { input.size = Math.max(4, input.value.length) })
+      input.addEventListener('change', () => renameSub(section.id, sub.id, input))
+      input.addEventListener('keydown', event => { if (event.key === 'Enter') input.blur() })
+      const del = el('button', 'sec-x'); del.type = 'button'; del.setAttribute('aria-label', `Delete ${sub.name}`); del.append(empIcon('trash'))
+      del.addEventListener('click', () => deleteSub(section.id, sub.id))
+      chip.append(input, del)
+      scroller.append(chip)
+    }
+    const add = el('button', 'sec-chip add'); add.type = 'button'; add.append(empIcon('plus-sm'), document.createTextNode('Add sub-section'))
+    add.addEventListener('click', () => addSub(section.id))
+    scroller.append(add)
+  } else {
+    if (hubSection === 'all' || hubSection === 'none' || !subsOf(hubSection).length) return
+    const people = (key) => hubPage === 'employees'
+      ? allEmployees().filter(entry => sectionOf(entry) === hubSection && (key === '' || (key === 'none' ? !subOf(entry) : subOf(entry) === key))).length
+      : register.filter(row => rowSection(row) === hubSection && (key === '' || (key === 'none' ? !rowSub(row) : rowSub(row) === key))).length
+    const chipFor = (key, label) => {
+      const button = el('button', 'sec-chip sub'); button.type = 'button'; button.setAttribute('aria-pressed', String(hubSub === key))
+      button.append(document.createTextNode(label), el('em', undefined, String(people(key))))
+      button.addEventListener('click', () => { hubSub = key; hubSelected.clear(); refreshHub(); haptic() })
+      scroller.append(button)
+    }
+    chipFor('', `All ${sectionName(hubSection)}`)
+    for (const sub of subsOf(hubSection)) chipFor(sub.id, sub.name)
+    if (people('none')) chipFor('none', 'No sub-section')
+  }
+  wrap.append(scroller)
+  box.append(wrap)
 }
 // The page under the chips after a change, without rebuilding the chips (that would drop the name being edited).
 function refreshBody() { if (hubPage === 'register') renderRegister(); else renderHubEmployees(); renderHubHero() }
@@ -3595,29 +3884,67 @@ function renameSection(id, input) {
   if (sections.some(other => other.id !== id && other.name.toLowerCase() === name.toLowerCase())) { message('Another section already has that name.', 3000); input.value = item.name; return }
   item.name = name; input.value = name
   saveSections(); refreshBody()
+  if (editSection === id) $('hubSections').querySelector('.sec-caption')?.replaceChildren(document.createTextNode(`Sub-sections of ${name}`))
 }
 function addSection() {
   let n = 1, name = 'New section'
   while (sections.some(item => item.name.toLowerCase() === name.toLowerCase())) name = `New section ${++n}`
-  sections.push({ id: `s${Date.now().toString(36)}`, name })
+  const section = { id: `s${Date.now().toString(36)}`, name, subs: [] }
+  sections.push(section); editSection = section.id
   saveSections(); renderSectionChips()
-  const last = $('hubSections').querySelector('.sec-chip.editing:last-of-type input')
+  const last = [...$('hubSections').querySelectorAll('.sec-line:not(.sub) .sec-chip.editing input')].pop()
   last?.focus(); last?.select()
-  $('hubSections').querySelector('.sec-scroll')?.scrollTo({ left: 99999, behavior: 'smooth' })
+  $('hubSections').querySelector('.sec-line:not(.sub) .sec-scroll')?.scrollTo({ left: 99999, behavior: 'smooth' })
 }
-// Deleting a section keeps its people: they become Unassigned (Undo restores everything).
+// Deleting a section keeps its people: they become Unassigned (Undo restores everything, sub-sections too).
 function deleteSection(id) {
   const index = sections.findIndex(item => item.id === id)
   if (index < 0) return
   const [removed] = sections.splice(index, 1)
-  const moved = employees.list.filter(entry => entry.section === id).map(entry => entry.id)
-  for (const entry of employees.list) if (entry.section === id) delete entry.section
+  const moved = employees.list.filter(entry => entry.section === id).map(entry => [entry.id, entry.sub])
+  for (const entry of employees.list) if (entry.section === id) { delete entry.section; delete entry.sub }
   saveSections(); persistEmployees()
-  if (hubSection === id) hubSection = 'all'
+  if (hubSection === id) { hubSection = 'all'; hubSub = '' }
   renderSectionChips(); refreshBody(); afterEmployeesChanged(); haptic()
   undoToast(moved.length ? `${removed.name} deleted · ${moved.length} ${moved.length === 1 ? 'person' : 'people'} now unassigned` : `${removed.name} deleted`, () => {
     sections.splice(Math.min(index, sections.length), 0, removed)
-    for (const entry of employees.list) if (moved.includes(entry.id)) entry.section = id
+    for (const [personId, sub] of moved) { const entry = employees.list.find(item => item.id === personId); if (entry) { entry.section = id; if (sub) entry.sub = sub } }
+    saveSections(); persistEmployees(); afterEmployeesChanged()
+  })
+}
+function renameSub(sectionId, subId, input) {
+  const section = sections.find(item => item.id === sectionId), sub = section?.subs?.find(item => item.id === subId), name = input.value.trim()
+  if (!sub) return
+  if (!name) { message('A sub-section needs a name.', 3000); input.value = sub.name; return }
+  if (section.subs.some(other => other.id !== subId && other.name.toLowerCase() === name.toLowerCase())) { message('This section already has a sub-section with that name.', 3000); input.value = sub.name; return }
+  sub.name = name; input.value = name
+  saveSections(); refreshBody()
+}
+function addSub(sectionId) {
+  const section = sections.find(item => item.id === sectionId)
+  if (!section) return
+  section.subs ||= []
+  let n = 1, name = 'New sub-section'
+  while (section.subs.some(item => item.name.toLowerCase() === name.toLowerCase())) name = `New sub-section ${++n}`
+  section.subs.push({ id: `u${Date.now().toString(36)}`, name })
+  saveSections(); renderSubLine()
+  const last = [...$('hubSections').querySelectorAll('.sec-sub-wrap .sec-chip.editing input')].pop()
+  last?.focus(); last?.select()
+}
+// Deleting a sub-section keeps its people in the section; Undo restores it.
+function deleteSub(sectionId, subId) {
+  const section = sections.find(item => item.id === sectionId)
+  const index = section?.subs?.findIndex(item => item.id === subId) ?? -1
+  if (index < 0) return
+  const [removed] = section.subs.splice(index, 1)
+  const moved = employees.list.filter(entry => entry.section === sectionId && entry.sub === subId).map(entry => entry.id)
+  for (const entry of employees.list) if (entry.section === sectionId && entry.sub === subId) delete entry.sub
+  saveSections(); persistEmployees()
+  if (hubSection === sectionId && hubSub === subId) hubSub = ''
+  renderSubLine(); refreshBody(); afterEmployeesChanged(); haptic()
+  undoToast(moved.length ? `${removed.name} deleted · ${moved.length} ${moved.length === 1 ? 'person stays' : 'people stay'} in ${section.name}` : `${removed.name} deleted`, () => {
+    section.subs.splice(Math.min(index, section.subs.length), 0, removed)
+    for (const entry of employees.list) if (moved.includes(entry.id)) entry.sub = subId
     saveSections(); persistEmployees(); afterEmployeesChanged()
   })
 }
@@ -3630,7 +3957,7 @@ function updateBulk() {
   const visible = viewEmployees().filter(entry => !hubQuery.trim() || entry.id.toLowerCase().includes(hubQuery.trim().toLowerCase()) || (entry.name || '').toLowerCase().includes(hubQuery.trim().toLowerCase()))
   $('hubBulkCount').textContent = hubSelected.size ? `${hubSelected.size} selected` : 'Select people'
   $('hubBulkAll').textContent = visible.length && visible.every(entry => hubSelected.has(entry.id)) ? 'None' : 'All'
-  $('hubBulkSection').replaceChildren(new Option('Move to…', ''), ...sections.map(item => new Option(item.name, item.id)), new Option('Unassigned', 'none'))
+  $('hubBulkSection').replaceChildren(new Option('Move to…', ''), ...sections.flatMap(item => [new Option(item.name, `${item.id}|`), ...(item.subs || []).map(sub => new Option(`${item.name} › ${sub.name}`, `${item.id}|${sub.id}`))]), new Option('Unassigned', 'none'))
   $('hubBulkSection').disabled = $('hubBulkDelete').disabled = !hubSelected.size
 }
 function renderHub() {
@@ -3688,15 +4015,24 @@ $('hubBulkAll').addEventListener('click', () => {
 $('hubBulkSection').addEventListener('change', () => {
   const target = $('hubBulkSection').value
   if (!target || !hubSelected.size) return
-  const section = target === 'none' ? undefined : target
-  const before = employees.list.filter(entry => hubSelected.has(entry.id)).map(entry => [entry.id, entry.section])
-  for (const entry of employees.list) if (hubSelected.has(entry.id)) { if (section) entry.section = section; else delete entry.section }
+  const [section, sub] = target === 'none' ? [undefined, undefined] : target.split('|')
+  const before = employees.list.filter(entry => hubSelected.has(entry.id)).map(entry => [entry.id, entry.section, entry.sub])
+  for (const entry of employees.list) if (hubSelected.has(entry.id)) {
+    if (section) entry.section = section; else delete entry.section
+    if (sub) entry.sub = sub; else delete entry.sub
+  }
   persistEmployees()
   const count = before.length
   hubSelected.clear(); hubEditing = false
   afterEmployeesChanged(); haptic()
-  undoToast(`${count} moved to ${section ? sectionName(section) : 'Unassigned'}`, () => {
-    for (const [id, old] of before) { const entry = employees.list.find(item => item.id === id); if (entry) { if (old) entry.section = old; else delete entry.section } }
+  const where = section ? `${sectionName(section)}${sub ? ` › ${subName(section, sub)}` : ''}` : 'Unassigned'
+  undoToast(`${count} moved to ${where}`, () => {
+    for (const [id, oldSection, oldSub] of before) {
+      const entry = employees.list.find(item => item.id === id)
+      if (!entry) continue
+      if (oldSection) entry.section = oldSection; else delete entry.section
+      if (oldSub) entry.sub = oldSub; else delete entry.sub
+    }
     persistEmployees(); afterEmployeesChanged()
   })
 })
@@ -3786,7 +4122,7 @@ function renderRegister() {
   const list = $('registerList')
   list.replaceChildren()
   const rows = viewRegister()
-  $('registerSummary').textContent = rows.length ? `${rows.length} entries${hubSection === 'all' ? '' : ` in ${hubSection === 'none' ? 'Unassigned' : sectionName(hubSection)}`}. The newest are first.` : ''
+  $('registerSummary').textContent = rows.length ? `${rows.length} entries${hubSection === 'all' ? '' : ` in ${hubSection === 'none' ? 'Unassigned' : sectionName(hubSection)}${hubSub && hubSub !== 'none' ? ` › ${subName(hubSection, hubSub)}` : ''}`}. The newest are first.` : ''
   if (!rows.length) {
     const empty = document.createElement('p')
     empty.className = 'register-empty'
@@ -3813,6 +4149,7 @@ function renderRegister() {
     place.textContent = row.action === 'weekoff' ? 'No GPS in Week Off' : (row.place || row.address || 'No location')
     item.append(time, who, log)
     if (row.status && row.action !== 'weekoff') { const status = document.createElement('em'); status.className = `status-chip${row.status.startsWith('ON TIME') ? ' ok' : ''}`; status.textContent = row.status; item.append(status) }
+    if (row.group) { const together = document.createElement('small'); together.textContent = `Photo with ${row.group} people`; item.append(together) }
     item.append(place)
     list.append(item)
   }
@@ -3827,12 +4164,13 @@ function toCsv(header, rows) {
   return '\ufeff' + [header, ...rows].map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'
 }
 $('exportRegister').addEventListener('click', () => {
-  const label = hubSection === 'all' ? 'all' : hubSection === 'none' ? 'unassigned' : sectionName(hubSection).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'section'
+  const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  const label = hubSection === 'all' ? 'all' : hubSection === 'none' ? 'unassigned' : (slug(sectionName(hubSection)) || 'section') + (hubSub && hubSub !== 'none' ? `-${slug(subName(hubSection, hubSub)) || 'sub'}` : '')
   exportCsv(`GeoZipTag-attendance${hubSection === 'all' ? '' : `-${label}`}-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Date', 'Time', 'Employee ID', 'Name', 'Section', 'Log', 'Shift', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo'],
-    viewRegister().map(row => [row.date, row.clock, row.id, row.name, sectionName(row.section), logWord(row.action),
+    ['Date', 'Time', 'Employee ID', 'Name', 'Section', 'Sub-section', 'Log', 'Shift', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo', 'People in photo'],
+    viewRegister().map(row => [row.date, row.clock, row.id, row.name, sectionName(row.section), subName(row.section, row.sub), logWord(row.action),
       row.shift ? `${timeLabel(row.shift.split('-')[0])} – ${timeLabel(row.shift.split('-')[1])}` : '', row.status,
-      row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), row.file]))
+      row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), row.file, row.group || '']))
 })
 async function exportCsv(name, header, rows) {
   const csv = toCsv(header, rows)
@@ -5371,6 +5709,7 @@ function openLogChoice() {
 // Gestures on the live card. Up or down: roll the ID and name, or flip Log in / Log out. Left or right: the stamp style.
 // A tap keeps its own meaning (the wheels, the Log in / Log out choice, Maps, the note).
 function stepEmployee(direction) {
+  if (groupMode) return   // a group photo has its own list in the picker
   const list = allEmployees()
   if (!list.length) return
   const index = list.findIndex(entry => entry.id === selectedEmployeeId)
@@ -5383,7 +5722,7 @@ function stepEmployee(direction) {
 function flipLog() {
   const attendance = currentAttendance()
   if (!attendance || attendance.action === 'weekoff') return
-  logOverride = attendance.action === 'out' ? 'in' : 'out'
+  logOverride = attendance.action === 'in' ? 'out' : 'in'
   showLogChoice(); renderLiveStamp(); haptic()
 }
 function stepStyle(direction) {
