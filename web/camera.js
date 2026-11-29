@@ -3544,28 +3544,82 @@ function renderHubHero() {
 const inSection = (key, value) => key === 'all' || (value || 'none') === key
 const viewEmployees = () => allEmployees().filter(entry => inSection(hubSection, sectionOf(entry)))
 const viewRegister = () => register.filter(row => inSection(hubSection, rowSection(row)))
+let secEditing = false
 function renderSectionChips() {
   const box = $('hubSections'), show = hubPage === 'employees' || hubPage === 'register'
   box.hidden = !show
-  $('attendanceHub').classList.toggle('has-rail', show)
-  if (!show) return
+  if (!show) { secEditing = false; return }
   box.replaceChildren()
-  const scroller = box   // the strip along the edge: the small edit button first, then one vertical tab per section
-  const count = (key) => hubPage === 'employees' ? allEmployees().filter(entry => inSection(key, sectionOf(entry))).length : register.filter(row => inSection(key, rowSection(row))).length
-  const add = (key, label) => {
-    const button = el('button', 'sec-chip'); button.type = 'button'; button.setAttribute('aria-pressed', String(hubSection === key))
-    button.append(document.createTextNode(label), el('em', undefined, String(count(key))))
-    button.addEventListener('click', () => { hubSection = key; hubSelected.clear(); refreshHub(); haptic() })
-    scroller.append(button)
-  }
   if (hubSection !== 'all' && hubSection !== 'none' && !sections.some(item => item.id === hubSection)) hubSection = 'all'
-  const manage = el('button', 'sec-manage'); manage.type = 'button'; manage.setAttribute('aria-label', 'Edit sections'); manage.append(empIcon('edit'))
-  manage.addEventListener('click', openSectionsEdit)
-  box.append(manage)
-  add('all', 'All')
-  for (const item of sections) add(item.id, item.name)
-  if (count('none')) add('none', 'Unassigned')
-
+  const scroller = el('div', 'sec-scroll')
+  const count = (key) => hubPage === 'employees' ? allEmployees().filter(entry => inSection(key, sectionOf(entry))).length : register.filter(row => inSection(key, rowSection(row))).length
+  if (secEditing) {
+    // Edit mode: each section is a name you can change, with a delete icon; Add makes a new one.
+    for (const item of sections) {
+      const chip = el('span', 'sec-chip editing')
+      const input = el('input'); input.type = 'text'; input.maxLength = 40; input.value = item.name; input.size = Math.max(4, item.name.length); input.setAttribute('aria-label', 'Section name')
+      input.addEventListener('input', () => { input.size = Math.max(4, input.value.length) })
+      input.addEventListener('change', () => renameSection(item.id, input))
+      input.addEventListener('keydown', event => { if (event.key === 'Enter') input.blur() })
+      const del = el('button', 'sec-x'); del.type = 'button'; del.setAttribute('aria-label', `Delete ${item.name}`); del.append(empIcon('trash'))
+      del.addEventListener('click', () => deleteSection(item.id))
+      chip.append(input, del)
+      scroller.append(chip)
+    }
+    const add = el('button', 'sec-chip add'); add.type = 'button'; add.append(empIcon('plus-sm'), document.createTextNode('Add'))
+    add.addEventListener('click', addSection)
+    scroller.append(add)
+  } else {
+    const chipFor = (key, label) => {
+      const button = el('button', 'sec-chip'); button.type = 'button'; button.setAttribute('aria-pressed', String(hubSection === key))
+      button.append(document.createTextNode(label), el('em', undefined, String(count(key))))
+      button.addEventListener('click', () => { hubSection = key; hubSelected.clear(); refreshHub(); haptic() })
+      scroller.append(button)
+    }
+    chipFor('all', 'All')
+    for (const item of sections) chipFor(item.id, item.name)
+    if (count('none')) chipFor('none', 'Unassigned')
+  }
+  const manage = el('button', `sec-manage${secEditing ? ' on' : ''}`); manage.type = 'button'
+  manage.setAttribute('aria-label', secEditing ? 'Done editing sections' : 'Edit sections'); manage.setAttribute('aria-pressed', String(secEditing))
+  manage.append(empIcon(secEditing ? 'check' : 'edit'))
+  manage.addEventListener('click', () => { secEditing = !secEditing; renderSectionChips(); haptic() })
+  box.append(scroller, manage)
+}
+// The page under the chips after a change, without rebuilding the chips (that would drop the name being edited).
+function refreshBody() { if (hubPage === 'register') renderRegister(); else renderHubEmployees(); renderHubHero() }
+function renameSection(id, input) {
+  const item = sections.find(entry => entry.id === id), name = input.value.trim()
+  if (!item) return
+  if (!name) { message('A section needs a name.', 3000); input.value = item.name; return }
+  if (sections.some(other => other.id !== id && other.name.toLowerCase() === name.toLowerCase())) { message('Another section already has that name.', 3000); input.value = item.name; return }
+  item.name = name; input.value = name
+  saveSections(); refreshBody()
+}
+function addSection() {
+  let n = 1, name = 'New section'
+  while (sections.some(item => item.name.toLowerCase() === name.toLowerCase())) name = `New section ${++n}`
+  sections.push({ id: `s${Date.now().toString(36)}`, name })
+  saveSections(); renderSectionChips()
+  const last = $('hubSections').querySelector('.sec-chip.editing:last-of-type input')
+  last?.focus(); last?.select()
+  $('hubSections').querySelector('.sec-scroll')?.scrollTo({ left: 99999, behavior: 'smooth' })
+}
+// Deleting a section keeps its people: they become Unassigned (Undo restores everything).
+function deleteSection(id) {
+  const index = sections.findIndex(item => item.id === id)
+  if (index < 0) return
+  const [removed] = sections.splice(index, 1)
+  const moved = employees.list.filter(entry => entry.section === id).map(entry => entry.id)
+  for (const entry of employees.list) if (entry.section === id) delete entry.section
+  saveSections(); persistEmployees()
+  if (hubSection === id) hubSection = 'all'
+  renderSectionChips(); refreshBody(); afterEmployeesChanged(); haptic()
+  undoToast(moved.length ? `${removed.name} deleted · ${moved.length} ${moved.length === 1 ? 'person' : 'people'} now unassigned` : `${removed.name} deleted`, () => {
+    sections.splice(Math.min(index, sections.length), 0, removed)
+    for (const entry of employees.list) if (moved.includes(entry.id)) entry.section = id
+    saveSections(); persistEmployees(); afterEmployeesChanged()
+  })
 }
 function refreshHub() { if (hubPage === 'register') renderRegister(); renderHub() }
 // Edit mode on the Employees page: pick several people, then move them to a section or delete them.
@@ -3590,7 +3644,7 @@ function renderHub() {
 }
 $('hubSearch').addEventListener('input', () => { hubQuery = $('hubSearch').value; renderHubEmployees() })
 function showHubPage(page, { quiet = false } = {}) {
-  hubPage = page; hubEditing = false; hubSelected.clear()
+  hubPage = page; hubEditing = false; hubSelected.clear(); secEditing = false
   for (const [key, title] of Object.entries(hubPages)) {
     $(`hub${key[0].toUpperCase()}${key.slice(1)}`).hidden = key !== page
     if (key === page) { $('hubTitle').textContent = title; $('hubSmallTitle').textContent = title }
@@ -3622,7 +3676,7 @@ $('hubAdd').addEventListener('click', () => {
   openEmpEdit(undefined, { prefill: last ? nextId(splitId(last.id).prefix, new Set(all.map(entry => entry.id))) : '' })
 })
 $('hubScroll').addEventListener('scroll', () => $('attendanceHub').classList.toggle('collapsed', $('hubScroll').scrollTop > 36), { passive: true })
-$('attendanceHub').addEventListener('close', () => { $('managerPin').value = ''; hubEditing = false; hubSelected.clear() })
+$('attendanceHub').addEventListener('close', () => { $('managerPin').value = ''; hubEditing = false; hubSelected.clear(); secEditing = false })
 function fillEmployeesSheet() { openHub('employees') }
 $('hubBulkAll').addEventListener('click', () => {
   const q = hubQuery.trim().toLowerCase()
@@ -3661,52 +3715,6 @@ $('hubBulkDelete').addEventListener('click', () => {
   })
 })
 
-// ---- The Sections editor: rename, add and delete sections (employees of a deleted section become Unassigned) ----
-let secDraft = []
-function openSectionsEdit() {
-  secDraft = sections.map(item => ({ id: item.id, name: item.name }))
-  drawSecRows()
-  $('sectionsEdit').showModal()
-  $('sectionsEdit').querySelector('.hub-body').scrollTop = 0
-}
-function drawSecRows(focusLast = false) {
-  const box = $('secList')
-  box.replaceChildren()
-  if (!secDraft.length) box.append(el('p', 'hint hub-empty', 'No sections. Everyone is shown in one list. Tap Add section to create one.'))
-  secDraft.forEach((item, index) => {
-    const row = el('div', 'row sec-row')
-    const input = el('input'); input.type = 'text'; input.maxLength = 40; input.value = item.name; input.placeholder = 'Section name'; input.setAttribute('aria-label', 'Section name')
-    input.addEventListener('input', () => { item.name = input.value })
-    const people = item.id ? employees.list.filter(entry => entry.section === item.id).length : 0
-    const count = el('span', 'sec-count', `${people} ${people === 1 ? 'person' : 'people'}`)
-    const del = el('button', 'sec-del'); del.type = 'button'; del.setAttribute('aria-label', `Delete ${item.name || 'section'}`); del.append(empIcon('trash'))
-    del.addEventListener('click', () => { secDraft.splice(index, 1); drawSecRows(); haptic() })
-    row.append(input, count, del)
-    box.append(row)
-  })
-  if (focusLast) box.lastElementChild?.querySelector('input')?.focus()
-}
-$('secAdd').addEventListener('click', () => { secDraft.push({ name: '' }); drawSecRows(true) })
-$('secCancel').addEventListener('click', () => $('sectionsEdit').close())
-$('secSave').addEventListener('click', () => {
-  const names = secDraft.map(item => item.name.trim())
-  if (names.some(name => !name)) { message('Give every section a name, or delete the empty one.', 3500); return }
-  if (new Set(names.map(name => name.toLowerCase())).size !== names.length) { message('Two sections have the same name.', 3500); return }
-  const before = { sections: sections.map(item => ({ ...item })), assigned: employees.list.filter(entry => entry.section).map(entry => [entry.id, entry.section]) }
-  const kept = new Set(secDraft.filter(item => item.id).map(item => item.id))
-  sections = secDraft.map((item, index) => ({ id: item.id || `s${Date.now().toString(36)}${index}`, name: item.name.trim() }))
-  let moved = 0
-  for (const entry of employees.list) if (entry.section && !kept.has(entry.section)) { delete entry.section; moved++ }
-  saveSections(); persistEmployees()
-  $('sectionsEdit').close()
-  afterEmployeesChanged()
-  undoToast(moved ? `Sections saved · ${moved} ${moved === 1 ? 'person' : 'people'} now unassigned` : 'Sections saved', () => {
-    sections = before.sections
-    for (const entry of employees.list) delete entry.section
-    for (const [id, section] of before.assigned) { const entry = employees.list.find(item => item.id === id); if (entry) entry.section = section }
-    saveSections(); persistEmployees(); afterEmployeesChanged()
-  })
-})
 $('employeeFile').addEventListener('change', async () => {
   const fileChosen = $('employeeFile').files?.[0]
   $('employeeFile').value = ''
