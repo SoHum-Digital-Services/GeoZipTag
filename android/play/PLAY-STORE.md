@@ -6,7 +6,7 @@ Everything to copy into Play Console. The app is published by **SoHum Digital Se
 |---|---|
 | Package name (permanent) | `cc.sohum.geoziptag` |
 | Upload file | `GeoZipTag.aab`, built with `android/build-aab.sh` |
-| Version | 1.24 (version code 25) |
+| Version | 1.26 (version code 27) |
 | Privacy policy URL | https://sohum-digital-services.github.io/GeoZipTag/privacy.html |
 | Website | https://geoziptag.sohum.cc |
 | Icon (512 × 512) | `play-icon-512.png` |
@@ -41,9 +41,14 @@ Testing → **Internal testing** (or **Closed testing** for a Personal account) 
 
 - Play App Signing: keep **"Use Google-generated key"** (Google keeps the real signing key; ours is only the
   *upload key*, and Google can reset it if it is ever lost).
-- Upload `GeoZipTag.aab`. Release name: `1.24`. Release notes:
-  `First release: GPS map stamps, photo attendance with employee IDs, video, and a shared team register.`
+- Upload `GeoZipTag.aab`. Release name: `1.26`. Release notes:
+  `Faster photo stamping on Android, group photos, sections and sub-sections, and a choice of when attendance is sent to the team.`
+  (For the very first release use: `First release: GPS map stamps, photo attendance with employee IDs, video, and a shared team register.`)
 - Add testers (email list), save, **Review release → Start rollout**.
+
+A phone that already has a test APK installed (signed with a different key) cannot be updated from Play: Android refuses the
+install, and uninstalling first deletes the employees and registers stored inside the app. Use other phones for the Play build,
+or export what you need before switching.
 
 When testing is done: **Production → Create new release → Add from library** (pick the same bundle) and roll out.
 
