@@ -1,0 +1,15 @@
+const { chromium } = require('playwright')
+const dir = process.argv[2]
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+;(async () => {
+  const b = await chromium.launch()
+  const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true })
+  await require('../mocks').prepare(ctx, dir, { mode: 'fast' })
+  await ctx.addInitScript(() => { localStorage.setItem('geoziptagEmployees', JSON.stringify({ me: 'EMP001', list: [{ id: 'EMP001', name: 'Asha' }, { id: 'TMP01', name: 'Temp' }] })); window.AndroidHost = { hasLocationAccess: () => true, exportPhoto() {}, cameraStop() {}, cameraFocus() {}, cameraSet() {}, cameraLayout() {}, cameraStart() {}, cameraCapture() {} } })
+  const p = await ctx.newPage(); p.on('pageerror', e => console.log('ERR', e.message))
+  await p.goto('http://localhost:8783/index.html'); await sleep(3500)
+  await p.evaluate(() => document.querySelector('[data-open=employeesSheet]').click()); await sleep(700)
+  await p.evaluate(() => document.querySelectorAll('#hubEmpList .row-delete')[1].click()); await sleep(400)
+  console.log(await p.evaluate(() => { const t = document.getElementById('undoToast'), r = t.getBoundingClientRect(); return { hidden: t.hidden, open: t.matches(':popover-open'), rect: [r.left, r.top, r.width, r.height].map(Math.round), attr: t.getAttribute('popover'), display: getComputedStyle(t).display, top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.id } }))
+  await b.close()
+})()

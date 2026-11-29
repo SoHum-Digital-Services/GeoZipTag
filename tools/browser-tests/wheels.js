@@ -1,0 +1,50 @@
+const { chromium } = require('playwright'); const fs = require('fs')
+const dir = process.argv[2]
+const ok = (l, c, x = '') => console.log((c ? 'PASS' : 'FAIL') + ' ' + l + (x ? ' | ' + x : ''))
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+;(async () => {
+  const b = await chromium.launch()
+  const ctx = await b.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, timezoneId: 'Asia/Kolkata' })
+  await require('./mocks').prepare(ctx, dir, { mode: 'fast' })
+  await ctx.route('**/native-photo/*.jpg', r => r.fulfill({ contentType: 'image/jpeg', body: fs.readFileSync(dir + '/native.jpg') }))
+  await ctx.addInitScript(() => {
+    localStorage.setItem('geostampPreferences', JSON.stringify({ template: 'attendance', reviewAfter: false }))
+    localStorage.setItem('geoziptagEmployees', JSON.stringify({ me: 'EMP1001', list: [{ id: 'EMP1001', name: 'Asha' }, { id: 'EMP1002', name: 'Ravi' }, { id: 'EMP1003', name: 'Meera' }, { id: 'EMP1004', name: 'Karan' }] }))
+    const pos = () => ({ coords: { latitude: 17.194661, longitude: 79.198545, accuracy: 8 }, timestamp: Date.now() })
+    Object.defineProperty(navigator, 'geolocation', { value: { watchPosition(ok) { setTimeout(() => ok(pos()), 80); return 1 }, getCurrentPosition(ok) { setTimeout(() => ok(pos()), 60) }, clearWatch() {} } })
+    window.__saved = []
+    window.AndroidHost = { hasLocationAccess: () => true, exportPhoto: (a, n, d) => __saved.push(d), cameraStop() {}, cameraFocus() {}, cameraSet() {}, cameraLayout() {},
+      cameraStart: (f) => setTimeout(() => { onNativeCamera({ ok: true, facing: f, width: 3024, height: 4032, zoom: 1, zoomMin: 1, zoomMax: 10, cameras: 2 }); setTimeout(() => window.onNativeCameraFrame?.(), 50) }, 200),
+      cameraCapture: (id) => setTimeout(() => onNativePhoto(id, true), 100) }
+  })
+  const p = await ctx.newPage(); const errors = []; p.on('pageerror', e => errors.push(e.message))
+  await p.goto('http://localhost:8783/index.html'); await sleep(8000)
+  const reg = () => p.evaluate(() => JSON.parse(localStorage.getItem('geoziptagAttendance') || '[]').map(r => r.id + ':' + r.action))
+  const centre = (id) => p.evaluate((id) => Math.round(document.getElementById(id).scrollTop / 44), id)
+  // the vertical popover
+  const tile = await p.evaluate(() => { const r = document.getElementById('logTap').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })
+  await p.touchscreen.tap(...tile); await sleep(400)
+  const pop = await p.evaluate(() => { const [a, c] = document.querySelectorAll('#logChoice [data-choose]'); const ra = a.getBoundingClientRect(), rc = c.getBoundingClientRect(); return { stacked: rc.top > ra.bottom - 2 && Math.abs(rc.left - ra.left) < 2 } })
+  ok('Log in / Log out are stacked vertically', pop.stacked, JSON.stringify(pop))
+  await p.touchscreen.tap(200, 120); await sleep(300)
+  // tapping the ID text opens the wheels
+  const idArea = await p.evaluate(() => { const r = document.getElementById('idTap').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })
+  await p.touchscreen.tap(...idArea); await sleep(900)
+  ok('tapping the employee ID on the card opens the three wheels', await p.evaluate(() => document.getElementById('employeePicker').open))
+  const col = (sel) => p.evaluate((sel) => [...document.querySelectorAll(sel)].map(e => e.textContent.trim()), sel)
+  ok('one list with ID, Name and Status columns', (await col('#singlePanel .wheel-heads span')).join('|') === 'ID|Name|Status' && (await col('#singleList .single-item[data-id] .sid')).length === 4)
+  ok('starts on my ID, selected, with Log in', await p.evaluate(() => { const r = document.querySelector('#singleList [aria-selected=true]'); return r?.querySelector('.sid').textContent === 'EMP1001' && r.querySelector('.sstat').textContent === 'Log in' }))
+  ok('no wheel left', await p.evaluate(() => !document.getElementById('employeeWheel') && !document.querySelector('#employeePicker .wheel-item')))
+  await p.screenshot({ path: dir + '/wheels.png', clip: { x: 0, y: 330, width: 393, height: 522 } })
+  const pickRow = (id) => p.evaluate((id) => [...document.querySelectorAll('#singleList .single-item')].find(b => b.querySelector('.sid')?.textContent === id).click(), id)
+  await pickRow('EMP1003'); await sleep(500)
+  ok('tapping a row picks that person for the card', await p.evaluate(() => document.getElementById('employeeButton').getAttribute('aria-label')) === 'Employee EMP1003')
+  await pickRow('EMP1004'); await sleep(500)
+  ok('and another one', await p.evaluate(() => document.getElementById('employeeButton').getAttribute('aria-label')) === 'Employee EMP1004')
+  await p.evaluate(() => document.querySelector('#groupLog [data-glog=out]').click()); await sleep(500)
+  ok('the Log out choice is kept and shown in the Status column', await p.evaluate(() => document.querySelector('#groupLog [data-glog=out]').getAttribute('aria-pressed') === 'true' && document.querySelector('#singleList [aria-selected=true] .sstat').textContent === 'Log out'))
+  await p.evaluate(() => document.getElementById('employeePicker').close()); await sleep(500)
+  await p.click('#shutter'); await sleep(3500)
+  ok('the photo is recorded for that person as Log out', JSON.stringify(await reg()) === '["EMP1004:out"]', JSON.stringify(await reg()))
+  ok('no page errors', !errors.length, errors.join('|')); await b.close()
+})()

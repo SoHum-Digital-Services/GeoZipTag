@@ -143,6 +143,7 @@
   <button id="idTap" class="log-tap" type="button" aria-label="Choose employee" aria-haspopup="dialog" hidden></button>
   <button id="mapTap" class="log-tap" type="button" aria-label="Open this place in Maps" hidden></button>
   <button id="noteTap" class="log-tap" type="button" aria-label="Edit the note on the stamp" hidden></button>
+  <div id="sendBar" class="undo-toast send-bar" role="status" popover="manual" hidden><span id="sendText"></span><button id="sendNotNow" class="quiet" type="button">Not now</button><button id="sendYes" type="button">Send</button></div>
   <div id="undoToast" class="undo-toast" role="status" popover="manual" hidden><span id="undoText"></span><button id="undoButton" type="button">Undo</button></div>
   <div id="sourceChoice" class="log-choice" role="group" aria-label="Photo for Week Off" hidden>
     <button type="button" data-source="live">Live photo</button>
@@ -453,6 +454,14 @@
       <button id="shareTeamCode" type="button">Share code</button>
       <button id="syncNow" type="button">Send now</button>
     </div>
+    <button id="discardHeld" class="text-button danger-text" type="button" hidden>Discard unsent entries</button>
+    <label for="teamSendMode" class="field-label">Sending to the team</label>
+    <select id="teamSendMode">
+      <option value="ask">Ask me after each photo</option>
+      <option value="auto">Send automatically</option>
+      <option value="hold">Only when I tap Send now</option>
+    </select>
+    <p class="hint">Nothing is sent until you choose. Entries wait on this phone.</p>
     <label class="setting-row toggle-row"><span class="row-text"><strong>Send small photos</strong><small>A small copy of each attendance photo as proof (about 150 KB)</small></span><input id="sharePhotos" class="switch" type="checkbox"></label>
     <h3 class="sheet-subtitle">Manager</h3>
     <label for="managerPin">Manager PIN</label>

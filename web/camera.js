@@ -37,7 +37,8 @@ let captureMode = 'photo'   // photo | video
 let timerSeconds = 0
 const preferences = { template: 'satellite', position: 'bottom', keepOriginal: false, preferShare: false, aspect: '16:9',
   quality: 'high', tapAction: 'focus', volumeShutter: true, shareAfter: false, reviewAfter: true,
-  mirrorFront: false, showLevel: false, weekoffSource: 'live', weekoffChosen: false }
+  mirrorFront: false, showLevel: false, weekoffSource: 'live', weekoffChosen: false,
+  teamSend: 'ask' }   // what happens to an attendance entry for the shared team register: 'ask' after each photo, 'auto' send, or 'hold' until Send now
 // Week Off stamps carry no GPS, like the old time-only stamp.
 const noGps = () => preferences.template === 'time' || preferences.template === 'weekoff'
 const usesEmployee = () => preferences.template === 'attendance' || preferences.template === 'weekoff' || preferences.template === 'group'
@@ -60,6 +61,7 @@ try {
   preferences.mirrorFront = saved.mirrorFront === true
   preferences.showLevel = saved.showLevel === true
   if (saved.sharePhotos === false) preferences.sharePhotos = false
+  if (['ask', 'auto', 'hold'].includes(saved.teamSend)) preferences.teamSend = saved.teamSend
 } catch {}
 
 // Dates and times are shown in the time zone of the photo's location (GPS or manual pin),
@@ -4193,7 +4195,7 @@ function proofCopy(source) {
 }
 function queueForTeam(row, photo) {
   if (!team) return
-  const item = { ...row, ref: newRef(), device: deviceLabel, waitingPhoto: !!photo }
+  const item = { ...row, ref: newRef(), device: deviceLabel, waitingPhoto: !!photo, held: preferences.teamSend !== 'auto' || undefined }   // held: nothing leaves this phone until the user says Send
   teamQueue.push(item)
   if (teamQueue.length > 5000) teamQueue = teamQueue.slice(-5000)
   saveQueue()
@@ -4206,14 +4208,15 @@ function queueForTeam(row, photo) {
     }, 'image/jpeg', 0.7)
   } else syncTeam()
   updateTeamSummary()
+  if (item.held && preferences.teamSend === 'ask') showSendBar()
   return item
 }
 // Sends what is waiting: photos first (their links go with the rows), then up to 200 rows in one call.
 async function syncTeam() {
-  if (syncing || !team || !teamQueue.length || navigator.onLine === false) return
+  if (syncing || !team || !teamQueue.some(entry => !entry.held) || navigator.onLine === false) return
   syncing = true
   try {
-    const batch = teamQueue.slice(0, 200)
+    const batch = teamQueue.filter(entry => !entry.held).slice(0, 200)
     for (const item of batch.filter(entry => entry.waitingPhoto && !entry.photo).slice(0, 20)) {
       const blob = await photoStore.getUpload(item.ref)
       if (!blob) { item.waitingPhoto = false; continue }
@@ -4229,7 +4232,7 @@ async function syncTeam() {
     saveQueue()
     const ready = batch.filter(entry => !entry.waitingPhoto)
     if (ready.length) {
-      await teamCall('geoziptag_submit', { p_code: team.code, p_rows: ready.map(({ waitingPhoto, ...row }) => ({ ...row, photo: row.photo })) })
+      await teamCall('geoziptag_submit', { p_code: team.code, p_rows: ready.map(({ waitingPhoto, held, ...row }) => ({ ...row, photo: row.photo })) })
       const sent = new Set(ready.map(entry => entry.ref))
       teamQueue = teamQueue.filter(entry => !sent.has(entry.ref))
       saveQueue()
@@ -4242,7 +4245,7 @@ async function syncTeam() {
   } finally {
     syncing = false
     updateTeamSummary()
-    if (teamQueue.length && !lastSyncError && teamQueue.some(entry => !entry.waitingPhoto)) setTimeout(syncTeam, 500)
+    if (!lastSyncError && teamQueue.some(entry => !entry.held && !entry.waitingPhoto)) setTimeout(syncTeam, 500)
   }
 }
 window.addEventListener('online', syncTeam)
@@ -4250,8 +4253,37 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 setInterval(syncTeam, 60000)
 setTimeout(syncTeam, 4000)
 
+// Entries held back until the user decides: "Send" in the bar after a photo, "Send now" on the Team page, or automatic mode.
+const heldCount = () => teamQueue.filter(entry => entry.held).length
+function releaseHeld() {
+  let released = 0
+  for (const entry of teamQueue) if (entry.held) { delete entry.held; released++ }
+  if (released) saveQueue()
+  return released
+}
+function showSendBar() {
+  const held = heldCount()
+  if (!team || !held) { toastHide($('sendBar')); return }
+  $('sendText').textContent = `Send ${held} entr${held === 1 ? 'y' : 'ies'} to ${team.name}?`
+  toastShow($('sendBar'))
+  // On the camera screen the question sits just above the stamp card, so it never covers it.
+  const zone = $('idTap'), bar = $('sendBar')
+  if (!document.querySelector('dialog[open]') && preferences.position !== 'top' && !zone.hidden) bar.style.bottom = `${Math.max(8, window.innerHeight - zone.getBoundingClientRect().top + 8)}px`
+  else bar.style.bottom = ''
+}
+$('sendYes').addEventListener('click', () => {
+  toastHide($('sendBar'))
+  const released = releaseHeld()
+  lastSyncError = undefined
+  syncTeam()
+  updateTeamSummary()
+  if (released) message(`Sending ${released} entr${released === 1 ? 'y' : 'ies'} to ${team?.name || 'your team'}…`, 2500)
+})
+$('sendNotNow').addEventListener('click', () => { toastHide($('sendBar')); message('Not sent. They wait on this phone until you send them from the Team page.', 4000) })
 function updateTeamSummary() {
-  $('teamSummary').textContent = team ? `${team.name} · ${teamQueue.length ? `${teamQueue.length} waiting to send` : 'all sent'}` : 'Send attendance to your team online'
+  const held = heldCount()
+  $('teamSummary').textContent = team ? `${team.name} · ${held ? `${held} waiting for you to send` : teamQueue.length ? `${teamQueue.length} waiting to send` : 'all sent'}` : 'Send attendance to your team online'
+  if (!$('sendBar').hidden) showSendBar()   // keeps the question in step (an Undo may have removed the entries)
   if (!$('attendanceHub').open || hubPage !== 'team') return
   $('teamJoined').hidden = !team
   $('teamNotJoined').hidden = !!team
@@ -4259,7 +4291,13 @@ function updateTeamSummary() {
   $('teamName').textContent = team.name
   $('teamCode').textContent = team.code
   $('sharePhotos').checked = preferences.sharePhotos
-  $('syncStatus').textContent = teamQueue.length
+  $('teamSendMode').value = preferences.teamSend
+  $('syncNow').textContent = held ? `Send now (${held})` : 'Send now'
+  $('discardHeld').hidden = !held
+  const waiting = teamQueue.length - held
+  $('syncStatus').textContent = held
+    ? `${held} entr${held === 1 ? 'y is' : 'ies are'} held on this phone until you send ${held === 1 ? 'it' : 'them'}.${waiting ? ` ${waiting} more ${waiting === 1 ? 'is' : 'are'} on the way.` : ''}`
+    : teamQueue.length
     ? `${teamQueue.length} entr${teamQueue.length === 1 ? 'y is' : 'ies are'} waiting${lastSyncError ? `: ${lastSyncError}` : navigator.onLine === false ? ' for the internet' : ''}.`
     : lastSyncAt ? `Everything is sent (last at ${lastSyncAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).` : 'Everything is sent.'
 }
@@ -4296,7 +4334,22 @@ $('shareTeamCode').addEventListener('click', async () => {
   try { if (navigator.share) { await navigator.share({ text }); return } } catch (error) { if (error.name === 'AbortError') return }
   try { await navigator.clipboard.writeText(text); message('Team code copied.', 2500) } catch { message(`Team code: ${team.code}`, 6000) }
 })
-$('syncNow').addEventListener('click', () => { lastSyncError = undefined; syncTeam() })
+$('syncNow').addEventListener('click', () => { toastHide($('sendBar')); releaseHeld(); lastSyncError = undefined; syncTeam(); updateTeamSummary() })
+$('teamSendMode').addEventListener('change', () => {
+  preferences.teamSend = $('teamSendMode').value
+  savePreferences()
+  if (preferences.teamSend === 'auto') { toastHide($('sendBar')); releaseHeld(); syncTeam() }   // choosing automatic is the decision to send what is waiting
+  updateTeamSummary()
+})
+let discardArmed
+$('discardHeld').addEventListener('click', () => {
+  const held = heldCount()
+  if (!held) return
+  if (!confirm(`Discard ${held} unsent entr${held === 1 ? 'y' : 'ies'}? They stay in this phone's register but are never sent to the team.`)) return
+  for (const entry of teamQueue.filter(item => item.held)) photoStore.removeUpload(entry.ref)
+  teamQueue = teamQueue.filter(entry => !entry.held)
+  saveQueue(); toastHide($('sendBar')); updateTeamSummary()
+})
 $('sharePhotos').addEventListener('change', () => {
   preferences.sharePhotos = $('sharePhotos').checked
   savePreferences()
