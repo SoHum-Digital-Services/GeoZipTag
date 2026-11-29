@@ -2679,6 +2679,7 @@ function makeWheelItem(text, { small = false, none = false, role = 'option', dat
   return item
 }
 function setWheel(wheel, index, instant = true) {
+  clearTimeout(wheelTimer)   // a pending "settled" check from before must not undo this move
   wheelQuiet.add(wheel.id)   // our own move: the wheel's scroll handler must not treat it as a user choice
   wheel.scrollTo({ top: index * wheelItem, behavior: instant ? 'auto' : 'smooth' })
   setTimeout(() => wheelQuiet.delete(wheel.id), 160)
@@ -2714,6 +2715,11 @@ function wheelList() {
     }
     const next = nextId(prefix, new Set(all.map(entry => entry.id)))
     if (!query && next && (wheelSec === 'all' || list.some(inWheelSection))) entries.push({ kind: 'add', id: '', name: '', prefix, next })   // "+" below the last ID of each series
+  }
+  if (!query && wheelSec !== 'all' && !entries.some(entry => entry.kind === 'emp')) {   // nobody here: say so, and offer to add someone (continuing the latest ID series)
+    const lastId = [...all].reverse().find(entry => splitId(entry.id).digits)?.id
+    const prefix = lastId ? splitId(lastId).prefix : ''
+    return [entries[0], { kind: 'add', id: '', name: '', prefix, next: lastId ? nextId(prefix, new Set(all.map(entry => entry.id))) : '', label: 'Add employee' }]
   }
   return entries
 }
@@ -2767,7 +2773,7 @@ function prepareEmployeePicker(keepPlace = false) {
   const click = (wheel, index) => item => item.addEventListener('click', () => wheel.scrollTo({ top: index * wheelItem, behavior: 'smooth' }))
   const addNext = (entry) => openEmpEdit(undefined, { prefill: entry.next, section: wheelSec !== 'all' && wheelSec !== 'none' ? wheelSec : '', sub: wheelSub && wheelSub !== 'none' ? wheelSub : '' })   // the editor opens with the next ID; the check mark adds it
   idWheel.replaceChildren(...wheelEntries.map((entry, index) => {
-    const item = makeWheelItem(entry.kind === 'add' ? `+ Add ${entry.next}` : entry.id || 'No ID', { none: entry.kind !== 'emp' })
+    const item = makeWheelItem(entry.kind === 'add' ? (entry.label ? `+ ${entry.label}` : `+ Add ${entry.next}`) : entry.id || 'No ID', { none: entry.kind !== 'emp' })
     if (entry.kind === 'add') { item.classList.add('add'); item.addEventListener('click', () => addNext(entry)); return item }
     click(idWheel, index)(item)
     return item
@@ -2793,6 +2799,12 @@ $('wheelEditButton').addEventListener('click', () => {
   if (entry?.kind === 'emp') openEmpEdit(allEmployees().find(item => item.id === entry.id))
 })
 $('wheelClose').addEventListener('click', () => $('employeePicker').close())
+// A tap anywhere outside the sheet closes it.
+$('employeePicker').addEventListener('click', (event) => {
+  if (event.target !== $('employeePicker')) return   // only a tap on the dimmed area itself
+  const box = $('employeePicker').getBoundingClientRect()
+  if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) $('employeePicker').close()
+})
 // The magnifier in the picker's header: filter the wheels by ID or name.
 $('wheelSearchToggle').addEventListener('click', () => {
   const row = $('wheelSearchRow')
