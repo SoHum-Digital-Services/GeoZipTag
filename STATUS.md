@@ -44,6 +44,31 @@ Covers this repository (`SoHum-Digital-Services/GeoZipTag`, folder `GeoZipTag`; 
 - App brief: [docs/briefs/GEOZIPTAG_APP_frontend.md](docs/briefs/GEOZIPTAG_APP_frontend.md): for the cloud GeoZipTag session or a step session, **not started**. Part 2 (team sign-in) waits on how the app signs in to SoHum.
 - Both pinned to `sohum-contracts` `0a2a17c`.
 
+## Website (geoziptag.sohum.cc)
+
+Recorded 2026-11-29 from the cloud GeoZipTag session's summary, pasted by the owner via HQ. Nothing here was checked by this desk: no site visit, no Cloudflare call, no deploy.
+
+**Where it stands**
+- Live: `geoziptag.sohum.cc`, Cloudflare Pages project `geoziptag-website`. v2 was published by the owner with wrangler through a helper session; that session's API token was revoked afterwards (see owner item 1).
+- v3 (adds Features and FAQ pages, new menu and footer): built, tested locally, pushed, **not deployed**. Branch `claude/app-ui-design-feedback-rkqqej`, commit `e50f674`, not on `main`; merge only when the owner says "merge it". Zip `geoziptag-site-v3.zip` is with the owner (made on the cloud session's machine).
+- Source is `site/` in the repo: five pages (home, features, faq, contact, delete-data), `style.css` (dark/light by browser setting, system fonts, no scripts), `_headers` (CSP: own images and styles only, no outside requests), `robots.txt`, `assets/` (icon, feature graphic, six `shot-*.jpg`). `vercel.json` is left out of the zip.
+- Screenshots were made from `web/` in Chromium with a mocked camera, location and phone bridge. Nothing was run on a real iPhone or in the iOS simulator.
+
+**Open items**
+- [ ] **(owner)** Redeploy v3 to Cloudflare Pages, then check all five pages load, the contact email reads correctly on every page, and the headers are present.
+- [ ] Replace the sample screenshots: the six `shot-*.jpg` use made-up names and the licensed mountain photo from `web/assets/stamp-example.jpg`, and the map tile is a placeholder. Real phone screenshots (Android and iPhone) preferred; the owner supplies them. Remove the home page line saying the map is a placeholder when swapped.
+- [ ] **(owner)** Play Console details: website `https://geoziptag.sohum.cc`, Data safety deletion URL `https://geoziptag.sohum.cc/delete-data/`, developer email `info@sohum.cc`.
+- [ ] **(owner)** Housekeeping: delete the empty Netlify site `geoziptag-website` (id `7e61444e-db71-4f5a-b218-72d14dae30b1`).
+- [ ] **(owner)** Confirm the leftover Cloudflare API token from the v2 publish is gone (check the Cloudflare dashboard; the cloud session says it was revoked, nobody here has seen that).
+- [ ] The FAQ "offline" answer is **unverified**: it is the cloud session's reading of the app, not tested offline. Check on a phone before publishing v3.
+- [ ] When the Play Store listing goes live, update the site (it says the app is in testing, not on the public stores).
+
+**Decisions to keep**
+- Privacy policy link: `https://sohum-digital-services.github.io/GeoZipTag/privacy.html`. Contact: `info@sohum.cc`.
+- Every email link is wrapped in `<!--email_off-->...<!--/email_off-->`; otherwise Cloudflare rewrites the address to "[email protected]" and the CSP blocks its decoding script (v2 already has this).
+- The Delete my data page promises deletion "within 30 days", matching the privacy policy.
+- The site says: app in testing, English only, one small banner ad in the photo view. If Pro hides the banner (entitlement work), the ads wording needs updating when that ships.
+
 ## Next
 
 1. App part 1 (redeem row, verify, daily check, grace, banner off, flag `ENTITLEMENTS_LIVE=false`): start from the app brief once HQ relays it to the cloud GeoZipTag session. First: put the public keys from `~/geoziptag-keys` into the app (key id `key-2026-11`); the owner provides the file, never the private key.
