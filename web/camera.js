@@ -2826,9 +2826,15 @@ for (const [wheel, other] of [[$('employeeWheel'), $('nameWheel')], [$('nameWhee
   wheel.addEventListener('scroll', () => {
     styleWheels()
     if (wheelQuiet.has(wheel.id)) return
-    if (Math.abs(other.scrollTop - wheel.scrollTop) > 1) setWheel(other, wheel.scrollTop / wheelItem)
+    if (Math.abs(other.scrollTop - wheel.scrollTop) > 1) {
+      // The follower must not snap on its own while the finger moves the leader (iPhone then leaves it half a row off): snapping is off until things settle.
+      wheelQuiet.add(other.id); other.style.scrollSnapType = 'none'; other.scrollTop = wheel.scrollTop
+      setTimeout(() => wheelQuiet.delete(other.id), 60)
+    }
     clearTimeout(wheelTimer)
     wheelTimer = setTimeout(() => {
+      const row = Math.round(wheel.scrollTop / wheelItem) * wheelItem   // settled: both wheels sit exactly on the same row
+      for (const one of [wheel, other]) { wheelQuiet.add(one.id); one.style.scrollSnapType = ''; if (Math.abs(one.scrollTop - row) > 1) one.scrollTop = row; setTimeout(() => wheelQuiet.delete(one.id), 120) }
       const entry = wheelEntries[Math.round(wheel.scrollTop / wheelItem)]
       if (!entry || entry.kind === 'add' || entry.id === selectedEmployeeId) return   // the "+" rows are buttons, not people
       selectedEmployeeId = entry.id

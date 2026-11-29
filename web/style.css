@@ -1034,7 +1034,7 @@ body.video-mode .shutter::before { background: #ff3b30; }
 /* Employee picker: a rolling wheel like the iPhone clock's, with the chosen ID in the band. */
 .wheel-wrap { position: relative; margin: .3rem 0 .8rem; }
 .wheel-wrap::before { position: absolute; z-index: 0; left: 0; right: 0; top: 50%; height: 44px; margin-top: -22px; border-radius: 12px; background: var(--surface-2); content: ""; pointer-events: none; }
-.wheel { position: relative; height: 220px; overflow-y: auto; scroll-snap-type: y mandatory; padding: 88px 0; perspective: 700px; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+.wheel { position: relative; height: 220px; overflow-x: hidden; overflow-y: auto; touch-action: pan-y; scroll-snap-type: y mandatory; padding: 88px 0; perspective: 700px; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
 .wheel::-webkit-scrollbar { display: none; }
 .wheel-item { display: flex; height: 44px; align-items: center; justify-content: center; gap: .55rem; scroll-snap-align: center; color: var(--text); font-size: 1.15rem; font-variant-numeric: tabular-nums; cursor: pointer; transform-origin: center; }
 .wheel-item strong { font-weight: 600; letter-spacing: .02em; }
