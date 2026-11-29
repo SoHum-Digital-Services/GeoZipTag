@@ -2696,7 +2696,7 @@ function recordOne(attendance, { date, snapshot, address, file, photo, groupSize
     group: groupSize > 1 ? groupSize : undefined   // people in the same photo (kept on this phone)
   }
   register.push(row)
-  const queued = queueForTeam((({ group, ...rest }) => rest)(row), photo)
+  const queued = queueForTeam((({ group, section, sub, ...rest }) => ({ ...rest, section_name: sectionName(section) || undefined, sub_name: (section && subName(section, sub)) || undefined }))(row), photo)
   if (register.length > 5000) register = register.slice(-5000)
   try { localStorage.setItem(registerKey, JSON.stringify(register)) } catch {}
   logOverride = undefined   // the next photo for this ID suggests the opposite action
@@ -4358,7 +4358,8 @@ $('leaveTeam').addEventListener('click', () => {
 })
 
 // Manager view: the whole team's register for a period, with proof photos and CSV export.
-let teamRows = [], teamPeriod = 1
+let teamRows = [], teamPeriod = 1, teamSection = 'all'   // 'all', a section name, or 'none' (no section)
+const teamShown = () => teamSection === 'all' ? teamRows : teamRows.filter(row => teamSection === 'none' ? !row.section : row.section === teamSection)
 async function loadTeamRegister() {
   const since = teamPeriod ? new Date(Date.now() - (teamPeriod - 1) * 86400000) : undefined
   if (since) since.setHours(0, 0, 0, 0)
@@ -4379,10 +4380,18 @@ const photoLink = (path) => path ? `${teamServer.url}/storage/v1/object/public/$
 function renderTeamRegister() {
   const list = $('teamRegisterList')
   list.replaceChildren()
-  const people = new Set(teamRows.map(row => row.id))
-  $('teamRegisterSummary').textContent = teamRows.length ? `${teamRows.length} entries · ${people.size} employee${people.size === 1 ? '' : 's'}` : 'No entries for this period.'
+  // The section filter appears once any entry carries a section (older entries and older phones have none).
+  const names = [...new Set(teamRows.map(row => row.section).filter(Boolean))].sort()
+  const picker = $('teamSectionFilter')
+  picker.hidden = !names.length
+  if (teamSection !== 'all' && teamSection !== 'none' && !names.includes(teamSection)) teamSection = 'all'
+  picker.replaceChildren(new Option('All sections', 'all'), ...names.map(name => new Option(name, name)), ...(teamRows.some(row => !row.section) && names.length ? [new Option('No section', 'none')] : []))
+  picker.value = teamSection
+  const shown = teamShown()
+  const people = new Set(shown.map(row => row.id))
+  $('teamRegisterSummary').textContent = shown.length ? `${shown.length} entries · ${people.size} employee${people.size === 1 ? '' : 's'}` : 'No entries for this period.'
   $('teamEmployees').replaceChildren(...[...people].map(id => Object.assign(document.createElement('option'), { value: id })))
-  for (const row of teamRows) {
+  for (const row of shown) {
     const item = document.createElement('div')
     item.className = `register-row${row.photo ? ' with-photo' : ''}`
     if (row.photo) {
@@ -4402,13 +4411,15 @@ function renderTeamRegister() {
     log.className = `log ${row.action}`
     log.textContent = row.action === 'weekoff' ? 'WEEK OFF' : row.action === 'out' ? 'LOG OUT' : 'LOG IN'
     const place = document.createElement('small')
-    place.textContent = [`${row.date || ''} ${(row.clock || '').slice(0, 5)}`.trim(), row.place || row.address || (row.action === 'weekoff' ? 'No GPS in Week Off' : 'No location'), row.device].filter(Boolean).join(' · ')
+    const sectionText = row.section ? (row.sub ? `${row.section} › ${row.sub}` : row.section) : ''
+    place.textContent = [`${row.date || ''} ${(row.clock || '').slice(0, 5)}`.trim(), sectionText, row.place || row.address || (row.action === 'weekoff' ? 'No GPS in Week Off' : 'No location'), row.device].filter(Boolean).join(' · ')
     item.append(who, log, place)
     if (row.status && row.action !== 'weekoff') { const status = document.createElement('em'); status.className = 'status-chip'; status.textContent = row.status; item.append(status) }
     list.append(item)
   }
-  $('exportTeamRegister').disabled = !teamRows.length
+  $('exportTeamRegister').disabled = !shown.length
 }
+$('teamSectionFilter').addEventListener('change', () => { teamSection = $('teamSectionFilter').value; renderTeamRegister() })
 $('openTeamRegister').addEventListener('click', async () => {
   managerPin = $('managerPin').value.trim()
   if (!/^\d{6}$/.test(managerPin)) { $('managerStatus').textContent = 'Enter the 6-digit manager PIN.'; return }
@@ -4430,10 +4441,10 @@ for (const button of document.querySelectorAll('[data-period]')) {
   })
 }
 $('teamEmployeeFilter').addEventListener('change', loadTeamRegister)
-$('teamRegisterSheet').addEventListener('close', () => { managerPin = ''; teamRows = []; $('teamRegisterList').replaceChildren() })
+$('teamRegisterSheet').addEventListener('close', () => { managerPin = ''; teamRows = []; teamSection = 'all'; $('teamRegisterList').replaceChildren() })
 $('exportTeamRegister').addEventListener('click', () => exportCsv(`GeoZipTag-team-${team.code}-${new Date().toISOString().slice(0, 10)}.csv`,
-  ['Date', 'Time', 'Employee ID', 'Name', 'Log', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo', 'Phone'],
-  teamRows.slice().reverse().map(row => [row.date, row.clock, row.id, row.name, logWord(row.action), row.status,
+  ['Date', 'Time', 'Employee ID', 'Name', 'Section', 'Sub-section', 'Log', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo', 'Phone'],
+  teamShown().slice().reverse().map(row => [row.date, row.clock, row.id, row.name, row.section || '', row.sub || '', logWord(row.action), row.status,
     row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), photoLink(row.photo), row.device])))
 updateTeamSummary()
 
