@@ -4800,7 +4800,7 @@ async function exportTimed(canvas) {
 }
 function updateQualityHint() {
   const speed = encodeMsPerMP(), limit = speed && preferences.quality !== 'full' ? Math.max(ENCODE_MIN_PIXELS, ENCODE_TARGET_MS / speed * 1e6) / 1e6 : 0
-  $('qualityHint').textContent = limit && limit < 12 ? `This phone is slow at saving big pictures, so photos are fitted to about ${limit.toFixed(1)} megapixels (stamping in about ${Math.round(ENCODE_TARGET_MS / 1000 * 10) / 10} s). Choose Full size to turn this off.` : ''
+  $('qualityHint').textContent = limit && limit < 12 ? `This phone is slow at saving big pictures, so photos are fitted to about ${limit.toFixed(1)} megapixels (saving takes about ${Math.max(ENCODE_TARGET_MS / 1000, speed * limit / 1000).toFixed(1)} s). Choose Full size to turn this off.` : ''
   $('qualityHint').hidden = !$('qualityHint').textContent
 }
 function exportJpeg(canvas) {
