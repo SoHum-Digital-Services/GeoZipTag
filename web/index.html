@@ -571,6 +571,14 @@
   </header>
   <div id="wheelSearchRow" class="emp-search" hidden><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="wheelSearch" type="search" placeholder="Search ID or name" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search"></div>
   <div id="wheelSections" class="wheel-sections" role="group" aria-label="Section" hidden></div>
+  <label class="group-row"><span class="row-text"><b>Group photo</b><small>One photo, several people</small></span><input id="groupToggle" class="switch" type="checkbox"></label>
+  <div id="groupPanel" class="group-panel" hidden>
+    <div class="group-bar"><span id="groupCount">0 selected</span><button id="groupAll" type="button" class="text-button">Select all shown</button></div>
+    <div id="groupList" class="group-list" role="group" aria-label="People in the photo"></div>
+    <div id="groupLog" class="segmented three" role="group" aria-label="Log in or Log out">
+      <button type="button" data-glog="">Automatic</button><button type="button" data-glog="in">Log in</button><button type="button" data-glog="out">Log out</button>
+    </div>
+  </div>
   <div class="wheel-heads" aria-hidden="true"><span>Emp ID</span><span>Name</span><span>Status</span></div>
   <div id="wheelRows" class="wheel-wrap wheel3">
     <div id="employeeWheel" class="wheel" role="listbox" aria-label="Employee ID" tabindex="0"></div>

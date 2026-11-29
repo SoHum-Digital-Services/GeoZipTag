@@ -1117,11 +1117,18 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
   if (attendanceCard) {
     // Attendance: who (large), their name, where, the coordinates and when.
     const status = attendance?.status
+    const groupCard = !!attendance?.group
     const statusColor = { late: '#f0a15e', early: '#f0a15e', weekoff: '#7fb6ff', ontime: '#5fd391' }[status?.kind] || colors.brand
-    add(weekOff ? `WEEK OFF${attendance?.source ? ` · ${attendance.source === 'id' ? 'ID CARD' : attendance.source === 'passport' ? 'PASSPORT PHOTO' : 'LIVE PHOTO'}` : ''}` : `${snapshot?.manual ? 'ATTENDANCE · MANUAL LOCATION' : 'ATTENDANCE'}${status ? ` · ${status.label}` : ''}`, 8.5, weekOff ? '#7fb6ff' : statusColor, 700, { maxLines: 1, tracking: 1.4, gapAfter: 3 })
+    if (groupCard) add(weekOff ? 'WEEK OFF · GROUP' : `${snapshot?.manual ? 'ATTENDANCE · MANUAL LOCATION' : 'ATTENDANCE'} · GROUP`, 8.5, weekOff ? '#7fb6ff' : colors.brand, 700, { maxLines: 1, tracking: 1.4, gapAfter: 3 })
+    else add(weekOff ? `WEEK OFF${attendance?.source ? ` · ${attendance.source === 'id' ? 'ID CARD' : attendance.source === 'passport' ? 'PASSPORT PHOTO' : 'LIVE PHOTO'}` : ''}` : `${snapshot?.manual ? 'ATTENDANCE · MANUAL LOCATION' : 'ATTENDANCE'}${status ? ` · ${status.label}` : ''}`, 8.5, weekOff ? '#7fb6ff' : statusColor, 700, { maxLines: 1, tracking: 1.4, gapAfter: 3 })
+    if (groupCard) {
+      add(`Group of ${attendance.group.length}`, 19, colors.text, 700, { maxLines: 1, tracking: 0.3, gapAfter: 1 })
+      if (attendance.groupLabel) add(attendance.groupLabel, 13, colors.muted, 600, { maxLines: 1, gapAfter: 3 })
+    } else {
     add(attendance?.id || 'No employee ID', 19, attendance?.id ? colors.text : colors.muted, 700, { maxLines: 1, tracking: 0.3, gapAfter: 1 })
     if (attendance?.name) add(attendance.name, 13, colors.muted, 600, { maxLines: 1, gapAfter: 3 })
     else if (!attendance?.id) add('Choose one with the ID button', 11.5, colors.muted, 500, { maxLines: 1, gapAfter: 3 })
+    }
     if (weekOff) { /* no location lines */ } else if (snapshot) {
       add(placeHeading(snapshot, address) || 'GPS location', 12.5, colors.muted, 500, { maxLines: 1 })
       add(formatCoordinates(snapshot), 11, colors.coordinate, 600, { maxLines: 1 })
@@ -1144,7 +1151,17 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
   if (note) add(`Note: ${note}`, 11.5, colors.muted, 500, { maxLines: 2 })
   const textHeight = lines.reduce((sum, item) => sum + item.height, 0) - 2
   const panelHeight = Math.max(mapSize + 2 * padding, codeSize + 2 * padding, sideSize + 2 * padding, textHeight + 2 * padding + 2)
-  const top = position === 'top' ? inset : h - inset - panelHeight
+  // Group photo: a plain box under the card with No, ID and Name; three people to a column, more columns as the group grows.
+  const people = attendanceCard ? attendance?.group : undefined
+  let peopleBox
+  if (people?.length) {
+    // One column for up to three people, otherwise two: more columns would cut the IDs and names short, so a big group grows the box downwards instead.
+    const count = people.length, columns = count <= 3 ? 1 : 2, rows = Math.ceil(count / columns)
+    const size = rows <= 3 ? 11 : rows <= 5 ? 10 : rows <= 8 ? 9 : 8.5, line = Math.round(size * 1.5)
+    peopleBox = { count, columns, rows, size, line, height: 2 * padding + line * (rows + 1) - (line - size) + 2, gap: 6 }
+  }
+  const boxSpace = peopleBox ? peopleBox.height + peopleBox.gap : 0
+  const top = position === 'top' ? inset : h - inset - panelHeight - boxSpace
 
   // Card and GeoZiptag tab are one outline, filled once so the translucent
   // background stays even where they join. The tab rises from the card's
@@ -1198,6 +1215,48 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
   ctx.stroke()
   ctx.restore()
 
+  if (peopleBox) {
+    const { count, columns, rows, size, line, height, gap } = peopleBox
+    const boxTop = position === 'top' ? top + panelHeight + tabHeight + gap : top + panelHeight + gap
+    ctx.save()
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.35)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = position === 'top' ? -2 : 2
+    ctx.fillStyle = colors.card
+    rounded(inset, boxTop, width, height)
+    ctx.fill()
+    ctx.shadowColor = 'transparent'
+    ctx.textBaseline = 'top'; ctx.textAlign = 'left'; ctx.fillStyle = colors.text
+    const inner = width - 2 * padding, columnGap = 14, columnWidth = (inner - columnGap * (columns - 1)) / columns
+    ctx.font = `600 ${size}px ${stampFace}`
+    const numberWidth = ctx.measureText('00').width + 6
+    ctx.font = `700 ${size}px ${stampFace}`
+    const idWidth = Math.min(columnWidth * 0.5, Math.max(...people.map(person => ctx.measureText(person.id).width)) + 8)
+    const fit = (text, room, font) => {
+      ctx.font = font
+      if (ctx.measureText(text).width <= room) return text
+      const chars = Array.from(text)
+      while (chars.length && ctx.measureText(chars.join('') + '…').width > room) chars.pop()
+      return chars.join('').trimEnd() + '…'
+    }
+    for (let column = 0; column < columns; column++) {
+      const x = inset + padding + column * (columnWidth + columnGap), nameX = x + numberWidth + idWidth, nameRoom = columnWidth - numberWidth - idWidth
+      const heading = boxTop + padding
+      ctx.font = `700 ${size}px ${stampFace}`
+      ctx.fillText('No', x, heading); ctx.fillText('ID', x + numberWidth, heading); ctx.fillText('Name', nameX, heading)
+      for (let row = 0; row < rows; row++) {
+        const index = column * rows + row
+        if (index >= count) break
+        const y = heading + line * (row + 1)
+        ctx.font = `600 ${size}px ${stampFace}`
+        ctx.fillText(String(index + 1), x, y)
+        ctx.font = `700 ${size}px ${stampFace}`
+        ctx.fillText(fit(people[index].id, idWidth - 4, `700 ${size}px ${stampFace}`), x + numberWidth, y)
+        ctx.fillText(fit(people[index].name || '', nameRoom, `600 ${size}px ${stampFace}`), nameX, y)
+        ctx.font = `600 ${size}px ${stampFace}`
+      }
+    }
+    ctx.restore()
+  }
+
   if (accentBar) {
     ctx.fillStyle = colors.accent
     rounded(inset + padding, top + padding + 1, accentBar, panelHeight - 2 * padding - 2, 1.5)
@@ -1207,20 +1266,20 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
   if (attendanceCard) {
     // Status tile: LOG IN (green) or LOG OUT (orange), the time large and the date.
     const x = inset + padding, y = top + (panelHeight - mapSize) / 2, size = mapSize, band = 24
-    const out = attendance?.action === 'out'
+    const out = attendance?.action === 'out', mixed = attendance?.action === 'mixed'
     const [clock, meridiem = ''] = zoned.hm.format(date).split(/\s+/)
     ctx.save()
     rounded(x, y, size, size, 8)
     ctx.clip()
     ctx.fillStyle = '#fbf8f2'
     ctx.fillRect(x, y, size, size)
-    ctx.fillStyle = !attendance?.id ? '#6b7275' : weekOff ? '#2f6fd1' : out ? '#d9772b' : '#1f8a52'
+    ctx.fillStyle = !attendance?.id ? '#6b7275' : weekOff ? '#2f6fd1' : mixed ? '#5f6b73' : out ? '#d9772b' : '#1f8a52'
     ctx.fillRect(x, y, size, band)
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillStyle = '#ffffff'
     ctx.font = `800 11.5px ${stampFace}`
-    ctx.fillText(!attendance?.id ? 'NO ID' : weekOff ? 'WEEK OFF' : out ? 'LOG OUT' : 'LOG IN', x + size / 2, y + band / 2 + 0.5)
+    ctx.fillText(!attendance?.id ? 'NO ID' : weekOff ? 'WEEK OFF' : mixed ? 'LOG IN/OUT' : out ? 'LOG OUT' : 'LOG IN', x + size / 2, y + band / 2 + 0.5)
     ctx.fillStyle = '#16191a'
     ctx.font = `700 27px ${stampFace}`
     ctx.fillText(clock, x + size / 2, y + band + 19)
@@ -2564,6 +2623,10 @@ let register = loadJson(registerKey, [])
 if (!Array.isArray(register)) register = []
 let selectedEmployeeId = employees.me || ''   // each launch starts with your own ID
 let logOverride                                 // 'in' or 'out' chosen in the picker for the next photo
+// Group photo: several people in one photo, in the order they were ticked (at most GROUP_MAX). Off at every launch.
+const GROUP_MAX = 20
+let groupMode = false, groupIds = []
+const groupPeople = () => groupMode ? groupIds.map(id => allEmployees().find(entry => entry.id === id)).filter(Boolean) : []
 
 function employeeById(id) {
   return employees.list.find(entry => entry.id === id) || (id ? { id, name: '' } : undefined)
@@ -2586,14 +2649,40 @@ function suggestedLog(id) {
   return last && new Date(last.time).toDateString() === now.toDateString() && last.action === 'in' ? 'out' : 'in'
 }
 const logWord = (action) => action === 'weekoff' ? 'Week off' : action === 'out' ? 'Log out' : 'Log in'
+// The section line shown on a group card: "Temple Staff › Kitchen" when everyone shares it, else nothing.
+function groupSectionLabel(people) {
+  const first = people[0], section = sectionOf(first)
+  if (!section || people.some(person => sectionOf(person) !== section)) return ''
+  const sub = subOf(first), sameSub = sub && people.every(person => subOf(person) === sub)
+  return sameSub ? `${sectionName(section)} › ${subName(section, sub)}` : sectionName(section)
+}
 function currentAttendance() {
+  const group = usesEmployee() ? groupPeople() : []
+  if (group.length >= 2) {
+    const now = new Date(), weekoff = preferences.template === 'weekoff'
+    const people = group.map(person => {
+      const action = weekoff ? 'weekoff' : logOverride || suggestedLog(person.id)
+      return { id: person.id, name: person.name || '', action, source: weekoff ? weekoffSource(person.id) : undefined,
+        status: weekoff ? { kind: 'weekoff', label: 'WEEK OFF', minutes: 0 } : attendanceStatus(person, action, now) }
+    })
+    const same = people.every(person => person.action === people[0].action)
+    return { id: people[0].id, name: people[0].name, action: same ? people[0].action : 'mixed', group: people, groupLabel: groupSectionLabel(group) }
+  }
   if (!usesEmployee() || !selectedEmployeeId) return undefined
   const person = allEmployees().find(entry => entry.id === selectedEmployeeId) || employeeById(selectedEmployeeId)
   if (preferences.template === 'weekoff') return { id: person.id, name: person.name || '', action: 'weekoff', source: weekoffSource(person.id), status: { kind: 'weekoff', label: 'WEEK OFF', minutes: 0 } }
   const action = logOverride || suggestedLog(person.id)
   return { id: person.id, name: person.name || '', action, status: attendanceStatus(person, action, new Date()) }
 }
-function recordAttendance(attendance, { date, snapshot, address, file, photo }) {
+// One photo with several people: one register row per person (each with their own Log in / Log out and status), all sharing the photo.
+function recordAttendance(attendance, details) {
+  if (!attendance.group) return recordOne(attendance, details)
+  const size = attendance.group.length
+  const copies = attendance.group.map((person, index) => index === 0 ? details.photo : details.photo && proofCopy(details.photo))
+  const all = attendance.group.map((person, index) => recordOne(person, { ...details, photo: copies[index], groupSize: size }))
+  return { row: all[0].row, queued: all[0].queued, all }
+}
+function recordOne(attendance, { date, snapshot, address, file, photo, groupSize }) {
   const zoned = timeAt(snapshot)
   const row = {
     id: attendance.id, name: attendance.name, action: attendance.action, time: date.toISOString(),
@@ -2603,10 +2692,11 @@ function recordAttendance(attendance, { date, snapshot, address, file, photo }) 
     shift: (() => { const person = allEmployees().find(entry => entry.id === attendance.id), shift = person && effective(person, date).shift; return shift ? `${shift.start}-${shift.end}` : '' })(),
     status: attendance.status?.label || '', source: attendance.source,
     section: allEmployees().find(entry => entry.id === attendance.id)?.section || '',
-    sub: allEmployees().find(entry => entry.id === attendance.id)?.sub || ''
+    sub: allEmployees().find(entry => entry.id === attendance.id)?.sub || '',
+    group: groupSize > 1 ? groupSize : undefined   // people in the same photo (kept on this phone)
   }
   register.push(row)
-  const queued = queueForTeam(row, photo)
+  const queued = queueForTeam((({ group, ...rest }) => rest)(row), photo)
   if (register.length > 5000) register = register.slice(-5000)
   try { localStorage.setItem(registerKey, JSON.stringify(register)) } catch {}
   logOverride = undefined   // the next photo for this ID suggests the opposite action
@@ -2629,28 +2719,32 @@ function toastHide(toast) {
 }
 // After an attendance photo: "Logged in 10:14 · Undo" for a few seconds. Undo removes that entry and its photo.
 let undoTimer
-function showUndo(attendance, entry, { row, queued }) {
+function showUndo(attendance, entry, logged) {
+  const { row } = logged, parts = logged.all || [logged]
   const toast = $('undoToast')
   clearTimeout(undoTimer)
-  $('undoText').textContent = `${attendance.action === 'weekoff' ? 'Week off' : attendance.action === 'out' ? 'Logged out' : 'Logged in'} · ${row.clock.slice(0, 5)} · ${attendance.id}`
+  const word = attendance.action === 'weekoff' ? 'Week off' : attendance.action === 'out' ? 'Logged out' : attendance.action === 'mixed' ? 'Logged' : 'Logged in'
+  $('undoText').textContent = attendance.group ? `${word} · ${attendance.group.length} people · ${row.clock.slice(0, 5)}` : `${word} · ${row.clock.slice(0, 5)} · ${attendance.id}`
   toastShow(toast)
   $('undoButton').onclick = async () => {
     toastHide(toast)
     clearTimeout(undoTimer)
-    const at = register.indexOf(row)
-    if (at >= 0) register.splice(at, 1)
-    try { localStorage.setItem(registerKey, JSON.stringify(register)) } catch {}
     let sent = true
-    if (queued) {
-      const index = teamQueue.indexOf(queued)
-      if (index >= 0) { teamQueue.splice(index, 1); saveQueue(); photoStore.removeUpload(queued.ref); updateTeamSummary(); sent = false }
-    } else sent = false
+    for (const part of parts) {
+      const at = register.indexOf(part.row)
+      if (at >= 0) register.splice(at, 1)
+      if (part.queued) {
+        const index = teamQueue.indexOf(part.queued)
+        if (index >= 0) { teamQueue.splice(index, 1); saveQueue(); photoStore.removeUpload(part.queued.ref); updateTeamSummary(); sent = false }
+      } else sent = false
+    }
+    try { localStorage.setItem(registerKey, JSON.stringify(register)) } catch {}
     if (photoHistory.includes(entry)) {
       await deleteEntry(entry)
       if (!$('review').hidden) closePhotoView()
     }
     updateEmployeeSummary(); showLogChoice(); renderLiveStamp()
-    message(sent ? 'Removed here. It was already sent to your team’s register.' : `${logWord(attendance.action)} undone`, sent ? 5000 : 2500)
+    message(sent ? 'Removed here. It was already sent to your team’s register.' : `${attendance.group ? 'Group photo' : logWord(attendance.action)} undone`, sent ? 5000 : 2500)
   }
   undoTimer = setTimeout(() => toastHide(toast), 7000)
 }
@@ -2738,7 +2832,7 @@ function renderWheelSections() {
   const line = (items, extra = '') => { const row = document.createElement('div'); row.className = `sec-scroll${extra}`; row.append(...items); return row }
   const choose = (section, sub = '') => {
     wheelSec = section; wheelSub = sub; saveWheelSec(); prepareEmployeePicker(true)
-    if (selectedEmployeeId && !inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) {   // the current person is outside: the first one here takes over, or nobody if the section is empty
+    if (!groupMode && selectedEmployeeId && !inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) {   // the current person is outside: the first one here takes over, or nobody if the section is empty
       const first = wheelEntries.find(entry => entry.kind === 'emp')
       selectedEmployeeId = first ? first.id : ''; logOverride = undefined
       prepareEmployeePicker(true); updateEmployeeSummary(); showLogChoice(); renderLiveStamp()
@@ -2758,6 +2852,55 @@ function renderWheelSections() {
   }
   host.replaceChildren(...rows)
 }
+function renderGroupPanel() {
+  const heads = document.querySelector('#employeePicker .wheel-heads')
+  $('groupToggle').checked = groupMode
+  $('groupPanel').hidden = !groupMode
+  heads.hidden = $('wheelRows').hidden = groupMode
+  if (!groupMode) return
+  $('wheelEditButton').disabled = true
+  groupIds = groupIds.filter(id => allEmployees().some(entry => entry.id === id))   // someone deleted meanwhile
+  const shown = wheelList().filter(entry => entry.kind === 'emp')
+  const rows = shown.map(entry => {
+    const place = groupIds.indexOf(entry.id)
+    const button = document.createElement('button')
+    button.type = 'button'; button.className = 'group-item'; button.setAttribute('aria-pressed', String(place >= 0))
+    const number = el('span', 'num', place >= 0 ? String(place + 1) : '')
+    button.append(number, el('span', 'gid', entry.id), el('span', 'gname', entry.name || ''))
+    button.addEventListener('click', () => toggleGroupPerson(entry.id))
+    return button
+  })
+  $('groupList').replaceChildren(...(rows.length ? rows : [el('p', 'group-empty', 'Nobody here yet.')]))
+  $('groupCount').textContent = `${groupIds.length} selected (most ${GROUP_MAX})`
+  $('groupAll').hidden = !shown.length
+  $('groupLog').querySelectorAll('[data-glog]').forEach(button => button.setAttribute('aria-pressed', String((logOverride || '') === button.dataset.glog)))
+}
+function groupChanged() {
+  renderGroupPanel(); showLogChoice(); updateEmployeeSummary(); renderLiveStamp()
+}
+function toggleGroupPerson(id) {
+  const at = groupIds.indexOf(id)
+  if (at >= 0) groupIds.splice(at, 1)
+  else if (groupIds.length >= GROUP_MAX) { message(`A group photo holds up to ${GROUP_MAX} people`, 2500); return }
+  else groupIds.push(id)
+  haptic(); groupChanged()
+}
+$('groupAll').addEventListener('click', () => {
+  for (const entry of wheelList().filter(entry => entry.kind === 'emp')) if (!groupIds.includes(entry.id) && groupIds.length < GROUP_MAX) groupIds.push(entry.id)
+  groupChanged()
+})
+$('groupToggle').addEventListener('change', () => {
+  groupMode = $('groupToggle').checked
+  if (groupMode) groupIds = selectedEmployeeId ? [selectedEmployeeId] : []
+  logOverride = undefined
+  prepareEmployeePicker(true); showLogChoice(); updateEmployeeSummary(); renderLiveStamp()
+})
+$('groupLog').addEventListener('click', event => {
+  const button = event.target.closest('[data-glog]')
+  if (!button) return
+  logOverride = button.dataset.glog || undefined
+  groupChanged()
+})
 function prepareEmployeePicker(keepPlace = false) {
   // Picking an employee is attendance: switch the stamp to the Attendance style.
   if (!usesEmployee()) {
@@ -2793,6 +2936,7 @@ function prepareEmployeePicker(keepPlace = false) {
   setWheel(idWheel, index); setWheel(nameWheel, index)
   styleWheels()
   showLogChoice()
+  renderGroupPanel()
 }
 $('wheelEditButton').addEventListener('click', () => {
   const entry = wheelEntries[Math.round($('employeeWheel').scrollTop / wheelItem)]
@@ -2815,7 +2959,7 @@ $('wheelSearch').addEventListener('input', () => {
   wheelFilter = $('wheelSearch').value
   prepareEmployeePicker(true)
   const first = wheelEntries.find(entry => entry.kind === 'emp')
-  if (wheelFilter.trim() && first) {   // the first match is selected and in the middle
+  if (!groupMode && wheelFilter.trim() && first) {   // the first match is selected and in the middle
     selectedEmployeeId = first.id; logOverride = undefined
     const at = wheelEntries.indexOf(first)
     setWheel($('employeeWheel'), at); setWheel($('nameWheel'), at)
@@ -2880,6 +3024,11 @@ function showLogChoice() {
   wheel.querySelectorAll('[data-log]').forEach(item => item.setAttribute('aria-pressed', String(attendance?.action === item.dataset.log)))
   if (attendance && Math.round(wheel.scrollTop / wheelItem) !== (attendance.action === 'out' ? 1 : 0)) setWheel(wheel, attendance.action === 'out' ? 1 : 0)
   const last = attendance && [...register].reverse().find(row => row.id === attendance.id)
+  if (attendance?.group) {
+    const ins = attendance.group.filter(person => person.action === 'in').length, outs = attendance.group.filter(person => person.action === 'out').length
+    $('logHint').textContent = attendance.group[0].action === 'weekoff' ? `Week off for ${attendance.group.length} people` : [ins && `Log in for ${ins}`, outs && `Log out for ${outs}`].filter(Boolean).join(' · ')
+    return
+  }
   $('logHint').textContent = !attendance ? 'Photos will have no employee ID.'
     : last ? `Last: ${logWord(last.action)} on ${last.date} at ${last.clock.slice(0, 5)}` : 'No entries yet for this ID.'
 }
@@ -4000,6 +4149,7 @@ function renderRegister() {
     place.textContent = row.action === 'weekoff' ? 'No GPS in Week Off' : (row.place || row.address || 'No location')
     item.append(time, who, log)
     if (row.status && row.action !== 'weekoff') { const status = document.createElement('em'); status.className = `status-chip${row.status.startsWith('ON TIME') ? ' ok' : ''}`; status.textContent = row.status; item.append(status) }
+    if (row.group) { const together = document.createElement('small'); together.textContent = `Photo with ${row.group} people`; item.append(together) }
     item.append(place)
     list.append(item)
   }
@@ -4017,10 +4167,10 @@ $('exportRegister').addEventListener('click', () => {
   const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
   const label = hubSection === 'all' ? 'all' : hubSection === 'none' ? 'unassigned' : (slug(sectionName(hubSection)) || 'section') + (hubSub && hubSub !== 'none' ? `-${slug(subName(hubSection, hubSub)) || 'sub'}` : '')
   exportCsv(`GeoZipTag-attendance${hubSection === 'all' ? '' : `-${label}`}-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['Date', 'Time', 'Employee ID', 'Name', 'Section', 'Sub-section', 'Log', 'Shift', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo'],
+    ['Date', 'Time', 'Employee ID', 'Name', 'Section', 'Sub-section', 'Log', 'Shift', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo', 'People in photo'],
     viewRegister().map(row => [row.date, row.clock, row.id, row.name, sectionName(row.section), subName(row.section, row.sub), logWord(row.action),
       row.shift ? `${timeLabel(row.shift.split('-')[0])} – ${timeLabel(row.shift.split('-')[1])}` : '', row.status,
-      row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), row.file]))
+      row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), row.file, row.group || '']))
 })
 async function exportCsv(name, header, rows) {
   const csv = toCsv(header, rows)
@@ -5559,6 +5709,7 @@ function openLogChoice() {
 // Gestures on the live card. Up or down: roll the ID and name, or flip Log in / Log out. Left or right: the stamp style.
 // A tap keeps its own meaning (the wheels, the Log in / Log out choice, Maps, the note).
 function stepEmployee(direction) {
+  if (groupMode) return   // a group photo has its own list in the picker
   const list = allEmployees()
   if (!list.length) return
   const index = list.findIndex(entry => entry.id === selectedEmployeeId)
@@ -5571,7 +5722,7 @@ function stepEmployee(direction) {
 function flipLog() {
   const attendance = currentAttendance()
   if (!attendance || attendance.action === 'weekoff') return
-  logOverride = attendance.action === 'out' ? 'in' : 'out'
+  logOverride = attendance.action === 'in' ? 'out' : 'in'
   showLogChoice(); renderLiveStamp(); haptic()
 }
 function stepStyle(direction) {

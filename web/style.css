@@ -1420,3 +1420,20 @@ dialog .sec-chip.editing input:focus { outline: none; }
 .wheel-sections .sec-chip { min-height: 34px; padding: 0 .75rem; font-size: .82rem; }
 .wheel-sections .sec-chip.on { background: #ffd60a; color: #151515; box-shadow: none; }
 .wheel-sections .sec-scroll.sub .sec-chip.on { background: #2b2d33; color: var(--text); box-shadow: inset 0 0 0 1px #ffd60a; }
+
+/* ---- Group photo in the employee picker ---- */
+.group-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin: .1rem 0 .5rem; padding: .55rem .8rem; border-radius: 14px; background: var(--surface-2); }
+.group-row b { display: block; font-size: .95rem; }
+.group-row small { color: var(--text-2); font-size: .8rem; }
+.group-panel[hidden], .wheel-heads[hidden], #wheelRows[hidden], .wheel-wrap[hidden] { display: none; }
+.group-bar { display: flex; align-items: center; justify-content: space-between; padding: 0 .4rem .3rem; color: var(--text-2); font-size: .82rem; }
+.group-bar .text-button { margin: 0; padding: 0; min-height: 0; font-size: .82rem; }
+.group-list { max-height: 36vh; overflow-y: auto; margin-bottom: .6rem; }
+.group-item { display: flex; align-items: center; justify-content: flex-start; gap: .7rem; width: 100%; min-height: 46px; padding: .35rem .5rem; border-radius: 10px; background: transparent; color: var(--text); text-align: left; font-size: .95rem; }
+.group-item .num { display: grid; flex: none; width: 26px; height: 26px; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .25); font-size: .8rem; font-weight: 800; }
+.group-item[aria-pressed=true] .num { background: #ffd60a; color: #151515; box-shadow: none; }
+.group-item .gid { flex: none; width: 7.4em; font-weight: 700; }
+.group-item .gname { min-width: 0; overflow: hidden; color: var(--text-2); text-overflow: ellipsis; white-space: nowrap; }
+.group-empty { padding: 1rem .5rem; color: var(--text-2); text-align: center; }
+.segmented.three { grid-template-columns: 1fr 1fr 1fr; }
+.segmented.three button[aria-pressed=true] { background: #2b2d33; color: #fff; box-shadow: inset 0 0 0 1px #ffd60a; }
