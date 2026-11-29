@@ -2684,6 +2684,19 @@ function setWheel(wheel, index, instant = true) {
   setTimeout(() => wheelQuiet.delete(wheel.id), 160)
 }
 let wheelFilter = ''
+// The picker can be narrowed to one section (and one sub-section): 'all', a section id or 'none' (Unassigned).
+const wheelSecKey = 'geoziptagWheelSection'
+let { s: wheelSec = 'all', u: wheelSub = '' } = loadJson(wheelSecKey, {}) || {}
+const saveWheelSec = () => { try { localStorage.setItem(wheelSecKey, JSON.stringify({ s: wheelSec, u: wheelSub })) } catch {} }
+const inWheelSection = (entry) => {
+  if (!entry) return false
+  if (wheelSec === 'all') return true
+  const section = sectionOf(entry)
+  if (wheelSec === 'none') return !section
+  if (section !== wheelSec) return false
+  if (!wheelSub) return true
+  return wheelSub === 'none' ? !subOf(entry) : subOf(entry) === wheelSub
+}
 function wheelList() {
   const all = allEmployees(), query = wheelFilter.trim().toLowerCase()
   const entries = [{ kind: 'none', id: '', name: '' }]
@@ -2696,12 +2709,47 @@ function wheelList() {
   for (const [prefix, list] of groups) {
     for (const entry of list) {
       if (entry.active === false && entry.id !== selectedEmployeeId) continue
+      if (!inWheelSection(entry) && entry.id !== selectedEmployeeId) continue   // the current person stays so the wheel never jumps
       if (!query || entry.id.toLowerCase().includes(query) || (entry.name || '').toLowerCase().includes(query)) entries.push({ kind: 'emp', ...entry })
     }
     const next = nextId(prefix, new Set(all.map(entry => entry.id)))
-    if (!query && next) entries.push({ kind: 'add', id: '', name: '', prefix, next })   // "+" below the last ID of each series
+    if (!query && next && (wheelSec === 'all' || list.some(inWheelSection))) entries.push({ kind: 'add', id: '', name: '', prefix, next })   // "+" below the last ID of each series
   }
   return entries
+}
+function renderWheelSections() {
+  if (wheelSec !== 'all' && wheelSec !== 'none' && !sections.some(item => item.id === wheelSec)) { wheelSec = 'all'; wheelSub = '' }
+  if (wheelSub && wheelSub !== 'none' && !subsOf(wheelSec).some(item => item.id === wheelSub)) wheelSub = ''
+  const host = $('wheelSections')
+  host.hidden = !sections.length
+  if (host.hidden) return
+  const chipFor = (label, on, pick, extra = '') => {
+    const button = document.createElement('button')
+    button.type = 'button'; button.className = `sec-chip${extra}${on ? ' on' : ''}`; button.textContent = label; button.setAttribute('aria-pressed', String(on))
+    button.addEventListener('click', pick)
+    return button
+  }
+  const line = (items, extra = '') => { const row = document.createElement('div'); row.className = `sec-scroll${extra}`; row.append(...items); return row }
+  const choose = (section, sub = '') => {
+    wheelSec = section; wheelSub = sub; saveWheelSec(); prepareEmployeePicker(true)
+    if (!inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) {   // the current person is outside: the first one in this section takes over
+      const first = wheelEntries.find(entry => entry.kind === 'emp' && inWheelSection(entry))
+      if (first) { selectedEmployeeId = first.id; logOverride = undefined; prepareEmployeePicker(true); updateEmployeeSummary(); renderLiveStamp() }
+    }
+  }
+  const rows = [line([
+    chipFor('All', wheelSec === 'all', () => choose('all')),
+    ...sections.map(item => chipFor(item.name, wheelSec === item.id, () => choose(item.id))),
+    chipFor('Unassigned', wheelSec === 'none', () => choose('none'))
+  ])]
+  if (wheelSec !== 'all' && wheelSec !== 'none' && subsOf(wheelSec).length) {
+    rows.push(line([
+      chipFor(`All ${sectionName(wheelSec)}`, !wheelSub, () => choose(wheelSec), ' sub'),
+      ...subsOf(wheelSec).map(item => chipFor(item.name, wheelSub === item.id, () => choose(wheelSec, item.id), ' sub')),
+      chipFor('No sub-section', wheelSub === 'none', () => choose(wheelSec, 'none'), ' sub')
+    ], ' sub'))
+  }
+  host.replaceChildren(...rows)
 }
 function prepareEmployeePicker(keepPlace = false) {
   // Picking an employee is attendance: switch the stamp to the Attendance style.
@@ -2711,10 +2759,11 @@ function prepareEmployeePicker(keepPlace = false) {
     radio.dispatchEvent(new Event('change'))
   }
   if (!keepPlace) { wheelFilter = ''; $('wheelSearch').value = ''; $('wheelSearchRow').hidden = true }
+  renderWheelSections()
   wheelEntries = wheelList()
   const [idWheel, nameWheel, actionWheel] = wheelIds()
   const click = (wheel, index) => item => item.addEventListener('click', () => wheel.scrollTo({ top: index * wheelItem, behavior: 'smooth' }))
-  const addNext = (entry) => openEmpEdit(undefined, { prefill: entry.next })   // the editor opens with the next ID; the check mark adds it
+  const addNext = (entry) => openEmpEdit(undefined, { prefill: entry.next, section: wheelSec !== 'all' && wheelSec !== 'none' ? wheelSec : '', sub: wheelSub && wheelSub !== 'none' ? wheelSub : '' })   // the editor opens with the next ID; the check mark adds it
   idWheel.replaceChildren(...wheelEntries.map((entry, index) => {
     const item = makeWheelItem(entry.kind === 'add' ? `+ Add ${entry.next}` : entry.id || 'No ID', { none: entry.kind !== 'emp' })
     if (entry.kind === 'add') { item.classList.add('add'); item.addEventListener('click', () => addNext(entry)); return item }
@@ -3218,7 +3267,7 @@ function fillSubChoices(selected) {
   $('eeSubRow').hidden = !subs.length
 }
 $('eeSection').addEventListener('change', () => fillSubChoices(''))
-function openEmpEdit(entry, { prefill = '' } = {}) {
+function openEmpEdit(entry, { prefill = '', section = '', sub = '' } = {}) {
   const isNew = !entry
   const roster = entry?.roster
   editState = { passport: undefined, orig: entry, isNew, off: new Set(entry?.off || []), shift: entry?.shift ? { ...entry.shift } : undefined,
@@ -3230,9 +3279,9 @@ function openEmpEdit(entry, { prefill = '' } = {}) {
   {
     // New people join the section of the series they continue (same ID prefix), else the section being viewed.
     const series = prefill ? allEmployees().filter(other => splitId(other.id).prefix === splitId(prefill).prefix).map(sectionOf).filter(Boolean).pop() : ''
-    $('eeSection').value = entry ? sectionOf(entry) : series || (hubSection !== 'all' && hubSection !== 'none' ? hubSection : '')
+    $('eeSection').value = entry ? sectionOf(entry) : section || series || (hubSection !== 'all' && hubSection !== 'none' ? hubSection : '')
   }
-  fillSubChoices(entry ? subOf(entry) : (hubSub && hubSub !== 'none' && $('eeSection').value === hubSection ? hubSub : ''))
+  fillSubChoices(entry ? subOf(entry) : sub && $('eeSection').value === section ? sub : (hubSub && hubSub !== 'none' && $('eeSection').value === hubSection ? hubSub : ''))
   $('eeActive').checked = entry?.active !== false
   $('eeMine').checked = !!entry && employees.me === entry.id
   $('eeDelete').hidden = isNew
