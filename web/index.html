@@ -212,6 +212,7 @@
     <button id="share" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Share</button>
     <button id="deletePhoto" class="delete-photo" type="button" aria-label="Delete photo" hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button>
     <a id="saveOriginal" class="secondary" download hidden>Also save the original, without stamp</a>
+    <label id="sendTeamRow" class="send-team-row" hidden><input id="sendTeamCheck" type="checkbox"><span id="sendTeamText"></span></label>
   </div>
   <button id="updateReady" class="update-pill" type="button" hidden>Update ready · tap to restart</button>
 </main>
@@ -306,8 +307,9 @@
       <div class="setting-row">
         <svg class="icon row-icon" aria-hidden="true"><use href="#i-sparkle"/></svg>
         <label class="row-text" for="photoQuality"><strong>Photo quality</strong><small>Standard makes smaller files for sharing</small></label>
-        <select id="photoQuality"><option value="high">High</option><option value="standard">Standard</option></select>
+        <select id="photoQuality"><option value="high">High (fits this phone)</option><option value="full">Full size</option><option value="standard">Standard</option></select>
       </div>
+      <p id="qualityHint" class="hint quality-hint" hidden></p>
       <div class="setting-row">
         <svg class="icon row-icon" aria-hidden="true"><use href="#i-tap"/></svg>
         <label class="row-text" for="tapAction"><strong>Tap on screen</strong><small>What tapping the camera view does</small></label>

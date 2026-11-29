@@ -1472,3 +1472,12 @@ dialog .sec-chip.editing input:focus { outline: none; }
 
 .send-bar[popover] { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem .6rem; width: min(22rem, calc(100% - 1.5rem)); padding: .7rem .8rem; border-radius: 18px; }
 .send-bar span { flex: 1 0 100%; text-align: left; font-weight: 600; }
+
+/* ---- "Send to <team>" on the photo view ---- */
+.review > .send-team-row { grid-column: 1 / -1; display: flex; align-items: center; gap: .7rem; padding: .65rem .9rem; border-radius: 14px; background: var(--surface-2); color: var(--text); font-weight: 600; }
+.review > .send-team-row[hidden] { display: none; }
+.send-team-row input { width: 22px; height: 22px; margin: 0; accent-color: #ffd60a; }
+.send-team-row input:disabled + span { color: var(--text-2); }
+
+.quality-hint { margin: 0; padding: .1rem 1rem .8rem 3.6rem; color: var(--text-2); font-size: .85rem; line-height: 1.4; }
+.quality-hint[hidden] { display: none; }
