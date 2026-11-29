@@ -2709,7 +2709,7 @@ function wheelList() {
   for (const [prefix, list] of groups) {
     for (const entry of list) {
       if (entry.active === false && entry.id !== selectedEmployeeId) continue
-      if (!inWheelSection(entry) && entry.id !== selectedEmployeeId) continue   // the current person stays so the wheel never jumps
+      if (!inWheelSection(entry)) continue   // only the chosen section and sub-section
       if (!query || entry.id.toLowerCase().includes(query) || (entry.name || '').toLowerCase().includes(query)) entries.push({ kind: 'emp', ...entry })
     }
     const next = nextId(prefix, new Set(all.map(entry => entry.id)))
@@ -2732,9 +2732,10 @@ function renderWheelSections() {
   const line = (items, extra = '') => { const row = document.createElement('div'); row.className = `sec-scroll${extra}`; row.append(...items); return row }
   const choose = (section, sub = '') => {
     wheelSec = section; wheelSub = sub; saveWheelSec(); prepareEmployeePicker(true)
-    if (!inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) {   // the current person is outside: the first one in this section takes over
-      const first = wheelEntries.find(entry => entry.kind === 'emp' && inWheelSection(entry))
-      if (first) { selectedEmployeeId = first.id; logOverride = undefined; prepareEmployeePicker(true); updateEmployeeSummary(); renderLiveStamp() }
+    if (selectedEmployeeId && !inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) {   // the current person is outside: the first one here takes over, or nobody if the section is empty
+      const first = wheelEntries.find(entry => entry.kind === 'emp')
+      selectedEmployeeId = first ? first.id : ''; logOverride = undefined
+      prepareEmployeePicker(true); updateEmployeeSummary(); showLogChoice(); renderLiveStamp()
     }
   }
   const rows = [line([
@@ -2759,6 +2760,7 @@ function prepareEmployeePicker(keepPlace = false) {
     radio.dispatchEvent(new Event('change'))
   }
   if (!keepPlace) { wheelFilter = ''; $('wheelSearch').value = ''; $('wheelSearchRow').hidden = true }
+  if (!keepPlace && selectedEmployeeId && wheelSec !== 'all' && !inWheelSection(allEmployees().find(entry => entry.id === selectedEmployeeId))) { wheelSec = 'all'; wheelSub = ''; saveWheelSec() }   // opening on someone outside the remembered filter shows everyone
   renderWheelSections()
   wheelEntries = wheelList()
   const [idWheel, nameWheel, actionWheel] = wheelIds()
