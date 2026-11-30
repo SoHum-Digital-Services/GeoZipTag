@@ -561,8 +561,12 @@ function openPhoneCamera(withLocation) {
   file.click()
 }
 
+// Photos are taken live, in every style. The only photo that may come from a file is a Week Off one (it only says
+// "I am off today", so where it was taken does not matter).
+const liveOnlyText = 'Photos must be taken live with the shutter. Allow camera access to continue.'
 $('fallback').addEventListener('click', () => {
   if (hasPhoneCamera) openPhoneCamera(!noGps() && !timestampOnly)
+  else if (preferences.template !== 'weekoff') message(liveOnlyText, 5000)
   else requestCapture(openPicker)
 })
 
@@ -4958,6 +4962,15 @@ file.addEventListener('change', async () => {
   if (!image) return
 
   const cameraPhoto = metadata?.camera && Number.isFinite(metadata.takenAt)
+  const weekOff = preferences.template === 'weekoff'
+  // Not a Week Off photo: it must be one the phone's camera has just taken (the app reports when). A picture from the
+  // gallery, a file or an old photo is refused, so it cannot be stamped with today's time or logged as attendance.
+  if (!weekOff && !(cameraPhoto && Math.abs(Date.now() - metadata.takenAt) <= 120000)) {
+    $('start').hidden = true
+    message(liveOnlyText, 5000)
+    if (request?.resume) startLiveCamera()
+    return
+  }
   const date = cameraPhoto ? new Date(metadata.takenAt) : new Date()
   let snapshot = request ? undefined : freshFix(savedPickerFix)
   if (request?.withLocation) {
@@ -4973,7 +4986,7 @@ file.addEventListener('change', async () => {
   const url = URL.createObjectURL(image)
   try {
     await capture(await loadImage(url), !cameraPhoto, snapshot, {
-      date, imageFile: true, phoneMode: request?.withLocation
+      date, imageFile: true, phoneMode: request?.withLocation, withAttendance: weekOff
     })
   } catch { message('This image could not be opened. Try a JPEG or PNG photo.') }
   finally { URL.revokeObjectURL(url) }
