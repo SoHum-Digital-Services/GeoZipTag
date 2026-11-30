@@ -118,6 +118,11 @@ function expireLocationFix() {
 setInterval(expireLocationFix, 1000)
 
 const hostSaves = typeof android !== 'undefined' && !!android   // the Android app saves every photo itself
+// Tour with demo people (Settings): made-up people and photos in memory only. While it runs nothing is written to the phone's
+// storage, the gallery or a team register, and the clock is the tour's; when it ends the page reloads with the real data untouched.
+let demoOn = false, demoAt, demoCapturing = false
+const appNow = () => demoOn && demoAt ? new Date(demoAt) : new Date()
+const demoFix = { lat: 17.49, lon: 78.41, accuracy: 5, name: 'Demo Office', timestamp: Date.now() }
 let messageTimer
 function message(value, hideAfter = 0) {
   clearTimeout(messageTimer)
@@ -188,7 +193,7 @@ function showTimings() {
   line.hidden = false
 }
 function prefetchPlace(snapshot) {
-  if (!snapshot || noGps()) return
+  if (!snapshot || noGps() || demoOn) return
   const cached = placeCache
   if (cached && usable(cached, snapshot)) return
   if (cached && !cached.done && metresBetween(snapshot, cached) < 200) return   // one request at a time nearby
@@ -226,6 +231,7 @@ function placeReady(snapshot) {
 // Started when the shutter is pressed, so it runs while the camera takes the photo.
 async function placeFor(snapshot, wait = 2500) {
   if (!snapshot) return {}
+  if (demoOn) snapshot = demoFix
   let entry = placeCache
   const nearby = entry && !entry.failed && metresBetween(snapshot, entry) < 30
   if (!(nearby && (!entry.done || usable(entry, snapshot)))) entry = placeCache = placeEntry(snapshot)
@@ -574,6 +580,7 @@ $('fallback').addEventListener('click', () => {
 // changed), and the app also asks for a new one every 20 s. Moving, the watch delivers new ones at once.
 const fixKeep = 600000
 function currentFix() {
+  if (demoOn) return demoFix
   return freshFix(fix, fixKeep)
 }
 
@@ -944,8 +951,24 @@ function mergeAddresses(photon, phone) {
 
 // Looks up the address and satellite map. The returned promise settles when every service has answered
 // (or after 15 s); its now() gives whatever has arrived so far, so a photo never waits for a slow service.
+function demoMap() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  const c = canvas.getContext('2d')
+  c.fillStyle = '#dfe8d6'; c.fillRect(0, 0, 256, 256)
+  c.fillStyle = '#c3d8b4'; for (const [x, y, w, h] of [[8, 10, 90, 70], [150, 20, 96, 56], [20, 150, 70, 90], [130, 140, 110, 100]]) c.fillRect(x, y, w, h)
+  c.fillStyle = '#a9c6e6'; c.fillRect(0, 108, 256, 14)
+  c.strokeStyle = '#ffffff'; c.lineWidth = 9; c.beginPath(); c.moveTo(0, 90); c.lineTo(256, 130); c.moveTo(118, 0); c.lineTo(138, 256); c.stroke()
+  c.strokeStyle = '#f2d98c'; c.lineWidth = 5; c.beginPath(); c.moveTo(0, 200); c.lineTo(256, 190); c.stroke()
+  c.fillStyle = '#6b7a63'; c.font = '600 13px sans-serif'; c.fillText('Demo map', 168, 244)
+  return canvas
+}
 function locate(snapshot) {
   if (!snapshot) return Object.assign(Promise.resolve({}), { now: () => ({}) })
+  if (demoOn) {
+    const done = { address: { name: 'Demo Office', street: 'Sample Road', locality: 'Kukatpally', region: 'Hyderabad', state: 'Telangana', postcode: '500072', country: 'India', countrycode: 'in' }, map: demoMap(), complete: true }
+    return Object.assign(Promise.resolve(done), { now: () => done })
+  }
   const got = {}
   const keep = (key, promise) => promise.then((value) => { got[key] = value; return value })
   const result = () => ({ address: mergeAddresses(fillAddress(got.osm, got.address), got.phone), map: got.map?.image, complete: !!(got.osm && got.map) })
@@ -1908,13 +1931,13 @@ const photoStore = (() => {
     })
   }
   return {
-    put: (entry) => run('readwrite', store => store.put({
+    put: (entry) => demoOn ? undefined : run('readwrite', store => store.put({
       name: entry.name, date: entry.date.getTime(), jpeg: entry.jpeg, kind: entry.kind || 'photo', thumbBlob: entry.thumbBlob,
       snapshot: entry.snapshot ? { ...entry.snapshot } : undefined, address: entry.address, note: entry.note, saved: entry.saved
     })).catch(() => {}),
-    remove: (name) => run('readwrite', store => store.delete(name)).catch(() => {}),
+    remove: (name) => demoOn ? undefined : run('readwrite', store => store.delete(name)).catch(() => {}),
     all: () => run('readonly', store => store.getAll()).catch(() => []),
-    putUpload: (ref, blob) => run('readwrite', store => store.put(blob, ref), 'uploads').catch(() => {}),
+    putUpload: (ref, blob) => demoOn ? undefined : run('readwrite', store => store.put(blob, ref), 'uploads').catch(() => {}),
     getUpload: (ref) => run('readonly', store => store.get(ref), 'uploads').catch(() => undefined),
     removeUpload: (ref) => run('readwrite', store => store.delete(ref), 'uploads').catch(() => {})
   }
@@ -2515,7 +2538,7 @@ document.addEventListener('visibilitychange', () => {
 })
 
 async function capture(source, picked, snapshot, { date = new Date(), imageFile = picked, phoneMode, withAttendance } = {}) {
-  if (busy) return
+  if (busy || (demoOn && !demoCapturing)) return   // during the tour only the tour takes photos
   busy = true
   if (snapshot && !snapshot.name && placeLabel) snapshot = { ...snapshot, name: placeLabel }
   $('shutter').disabled = true
@@ -2614,7 +2637,7 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     // The photo is ready: the thumbnail updates at once and the viewfinder stays on screen.
     updateThumbnail(picture || canvas, entry)
     mark('thumbnail')
-    if (hostSaves) {
+    if (hostSaves && !demoOn) {
       entry.saved = true
       entry.saving = saveAutomatically(name, jpeg, original).finally(() => mark('saved'))
       photoStore.put(entry)   // remembers that the app saved it (Delete then removes it from the gallery too)
@@ -2769,7 +2792,7 @@ function groupSectionLabel(people) {
 function currentAttendance() {
   const group = usesEmployee() ? groupPeople() : []
   if (group.length >= 1) {
-    const now = new Date()
+    const now = appNow()
     const people = group.map(person => {
       const action = logOverride || suggestedLog(person.id)
       return { id: person.id, name: person.name || '', action, status: attendanceStatus(person, action, now) }
@@ -2781,7 +2804,7 @@ function currentAttendance() {
   const person = allEmployees().find(entry => entry.id === selectedEmployeeId) || employeeById(selectedEmployeeId)
   if (preferences.template === 'weekoff') return { id: person.id, name: person.name || '', action: 'weekoff', source: weekoffSource(person.id), status: { kind: 'weekoff', label: 'WEEK OFF', minutes: 0 } }
   const action = logOverride || suggestedLog(person.id)
-  return { id: person.id, name: person.name || '', action, status: attendanceStatus(person, action, new Date()) }
+  return { id: person.id, name: person.name || '', action, status: attendanceStatus(person, action, appNow()) }
 }
 // One photo with several people: one register row per person (each with their own Log in / Log out and status), all sharing the photo.
 function recordAttendance(attendance, details) {
@@ -5026,6 +5049,196 @@ function updateTemplateLabel() {
 }
 updateTemplateLabel()
 
+window.geoziptagDemo = {
+  get on() { return demoOn },
+  begin(data) {
+    if (demoOn) return
+    demoOn = true
+    const keep = (key) => typeof key === 'string' && /^(geoziptag|geostamp)/.test(key)
+    const setItem = Storage.prototype.setItem, removeItem = Storage.prototype.removeItem
+    Storage.prototype.setItem = function (key, value) { if (this === localStorage && keep(key)) return; return setItem.call(this, key, value) }
+    Storage.prototype.removeItem = function (key) { if (this === localStorage && keep(key)) return; return removeItem.call(this, key) }
+    this.restore = () => { Storage.prototype.setItem = setItem; Storage.prototype.removeItem = removeItem }
+    employees = data.employees; register = data.register; sections = data.sections; shifts = data.shifts
+    team = null; teamQueue = []; passports = {}
+    selectedEmployeeId = employees.me; logOverride = undefined; wheelSec = 'all'; wheelSub = ''
+    Object.assign(preferences, { reviewAfter: true, shareAfter: false, teamSend: 'hold', aspect: '16:9' })
+    timestampOnly = false
+    demoAt = data.start
+    placeCache = placeEntry(demoFix)   // the demo place (no network), instead of the real one
+    renderLiveStamp()
+  },
+  setClock(at) { demoAt = at; renderLiveStamp() },
+  async photo(url, at) {
+    demoAt = at; demoCapturing = true
+    try { await capture(await loadImage(url), false, demoFix, { date: new Date(at), imageFile: true, phoneMode: true }) }
+    finally { demoCapturing = false }
+  },
+  end() { this.restore?.(); location.reload() }
+}
+// Tour with demo people (Settings). It plays the app like a person would: it moves a finger to a button, presses the real
+// button, and goes through every style with made-up people and AI-generated photos. Nothing is saved, shared or sent: while it
+// runs the app keeps everything in memory only (see geoziptagDemo in camera.js), and when it ends the page reloads with the
+// user's own data exactly as it was.
+const tourSpeed = () => Number.isFinite(window.__tourSpeed) ? window.__tourSpeed : 1
+
+function tourData(start) {
+  const morning = { id: 'demo-morning', name: 'Demo · Morning', start: '09:00', end: '17:00', days: [1, 2, 3, 4, 5, 6] }
+  const person = (n, name, section) => ({ id: `DEMO00${n}`, name: `Demo · ${name}`, section, shift: morning })
+  const day = new Date(start); day.setDate(day.getDate() - 1)
+  const two = (v) => String(v).padStart(2, '0'), dmy = `${two(day.getDate())}/${two(day.getMonth() + 1)}/${day.getFullYear()}`
+  const row = (id, name, action, clock, status) => ({ id, name, section: 'demo-office', action, time: day.toISOString(), date: dmy, clock, place: 'Demo Office', status })
+  return {
+    start,
+    sections: [{ id: 'demo-office', name: 'Demo · Office Staff', subs: [] }, { id: 'demo-field', name: 'Demo · Field Team', subs: [] }],
+    shifts: [morning, { id: 'demo-night', name: 'Demo · Night', start: '21:00', end: '05:00' }],
+    employees: { me: 'DEMO001', list: [person(1, 'Anita Rao', 'demo-office'), person(2, 'Ravi Kumar', 'demo-office'), person(3, 'Meena Iyer', 'demo-field'),
+      person(4, 'Karan Singh', 'demo-field'), person(5, 'Divya Nair', 'demo-field')] },
+    register: [row('DEMO001', 'Demo · Anita Rao', 'out', '17:04:12', 'ON TIME'), row('DEMO001', 'Demo · Anita Rao', 'in', '08:57:30', 'ON TIME')]
+  }
+}
+
+async function startTour(api) {
+  if (api.on) return
+  document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close())
+  const start = new Date(); start.setHours(8, 50, 0, 0)
+  const at = (h, m) => { const d = new Date(start); d.setHours(h, m, 0, 0); return d }
+  const asset = (name) => new URL(`assets/${name}`, document.baseURI).href
+  api.begin(tourData(start))
+
+  // ---- the tour's own screen furniture: a shield that swallows stray taps, a finger, and a caption card ----
+  const root = el('div', 'tour-root'), shield = el('div', 'tour-shield'), finger = el('div', 'tour-finger'), card = el('div', 'tour-card')
+  const label = el('p', 'tour-step'), title = el('h2', 'tour-title'), body = el('p', 'tour-text')
+  const controls = el('div', 'tour-controls'), pauseButton = el('button', 'tour-button', 'Pause'), skipButton = el('button', 'tour-button quiet', 'Skip tour')
+  pauseButton.type = skipButton.type = 'button'
+  controls.append(pauseButton, skipButton); card.append(label, title, body, controls); root.append(shield, finger, card)
+  root.setAttribute('role', 'status'); card.setAttribute('aria-live', 'polite')
+  document.body.append(root)
+  let paused = false, skipped = false
+  pauseButton.addEventListener('click', () => { paused = !paused; pauseButton.textContent = paused ? 'Resume' : 'Pause' })
+  skipButton.addEventListener('click', () => { skipped = true; paused = false })
+  const host = setInterval(() => {   // an open sheet blocks everything outside it, so the tour moves into the open sheet
+    const target = document.querySelector('dialog[open]') || document.body
+    if (root.parentNode !== target) target.append(root)
+  }, 150)
+  const origin = () => { const r = root.getBoundingClientRect(); return { x: r.left, y: r.top } }
+  const wait = async (ms) => {
+    let left = ms * tourSpeed()
+    while (left > 0 || paused) { if (skipped) throw new Error('skipped'); const step = Math.min(left, 100); await new Promise(r => setTimeout(r, paused ? 100 : step)); if (!paused) left -= step }
+    if (skipped) throw new Error('skipped')
+  }
+  let stepNo = 0
+  const say = async (heading, text, ms = 3200, where) => {
+    label.textContent = `Demo · step ${++stepNo}`; title.textContent = heading; body.textContent = text
+    card.classList.toggle('low', where === 'low')
+    await wait(ms)
+  }
+  const find = (selector) => typeof selector === 'function' ? selector() : document.querySelector(selector)
+  const until = async (selector, limit = 4000) => {
+    for (let waited = 0; waited <= limit * Math.max(tourSpeed(), .25); waited += 100) { const node = find(selector); if (node && node.getClientRects().length) return node; await new Promise(r => setTimeout(r, 100)) }
+    throw new Error(`The tour could not find ${selector}`)
+  }
+  // Moves the finger to a real button, taps it, and presses it for real.
+  const press = async (selector, { click = true } = {}) => {
+    const node = await until(selector)
+    const box = node.getBoundingClientRect(), o = origin()
+    finger.classList.add('on')
+    finger.style.transform = `translate(${box.left + box.width / 2 - o.x - 18}px, ${box.top + box.height / 2 - o.y - 18}px)`
+    await wait(750)
+    finger.classList.add('tap'); await wait(220)
+    if (click) node.click()
+    finger.classList.remove('tap'); await wait(450)
+  }
+  const pill = (name) => `.style-pill[data-template="${name}"]`
+  const row = (listId, id) => () => [...document.querySelectorAll(`${listId} > button`)].find(b => b.textContent.includes(id))
+  // What the camera "sees" during the tour is the demo photo, not the user's real surroundings.
+  const scene = el('img', 'tour-scene'); scene.alt = ''
+  const viewfinder = document.querySelector('.viewfinder'); viewfinder.prepend(scene)
+  const look = (photo) => { scene.src = asset(photo) }
+  const shoot = async (photo, when) => {
+    look(photo)
+    await press('#shutter', { click: false })
+    api.setClock(when)
+    await api.photo(asset(photo), when)
+    await wait(2200)
+  }
+  const back = async () => { await press('#retake'); await wait(400) }
+  const choose = async (id, log) => {
+    await press('#employeeButton'); await wait(500)
+    await press(row('#singleList', id))
+    if (log) await press(`#groupLog [data-glog="${log}"]`)
+    await press('#wheelClose')
+  }
+
+  try {
+    look('stamp-example.jpg')
+    await say('Welcome', 'A 2-minute tour with made-up people and AI-generated photos. Nothing is saved or sent, and your own data comes back when it ends.', 5200)
+    await say('Satellite stamp', 'Every photo can carry the place, address, map, date and time. Pick the Satellite style, then press the shutter.', 2600)
+    await press(pill('satellite')); await press('#shutter', { click: false })
+    await shoot('stamp-example.jpg', at(8, 51))
+    await say('There it is', 'The stamp is part of the photo, so anyone can see where and when it was taken.', 3000)
+    await back()
+
+    await say('Photo attendance', 'Now Attendance: log in or log out with a photo. First, pick who is in front of the camera.', 3000)
+    await press(pill('attendance'))
+    await choose('DEMO001', 'in')
+    await say('Anita logs in', 'The stamp shows her ID, name, LOG IN, the time and the place. ON TIME comes from her shift.', 2400)
+    await shoot('demo-anita.jpg', at(9, 2))
+    await say('One row in the register', 'Every photo adds a row: date, time, place and ON TIME, LATE or EARLY. You can undo it right after.', 3600)
+    await back()
+    await say('Ravi is late', 'A different person, a later time.', 2000)
+    await choose('DEMO002', 'in')
+    api.setClock(at(9, 24))
+    await shoot('demo-ravi.jpg', at(9, 24))
+    await say('LATE 24 MIN', 'Late and early arrivals are marked for you, using each person’s shift.', 3200)
+    await back()
+
+    await say('Group photo', 'Several people in one photo? Use Group, tick everyone, and take one photo. Each person gets their own row.', 3400)
+    await press(pill('group'))
+    await press('#employeeButton'); await wait(500)
+    await press('#groupClear')
+    for (const id of ['DEMO001', 'DEMO002', 'DEMO003', 'DEMO004']) await press(row('#groupList', id))
+    await press('#groupLog [data-glog="in"]')
+    await press('#wheelClose')
+    await shoot('demo-team.jpg', at(9, 31))
+    await say('Group of 4', 'One photo, four register rows, with the names listed under the stamp.', 3200)
+    await back()
+
+    await say('Week Off', 'A day off? Choose Week Off. Where the photo was taken does not matter.', 2800)
+    await press(pill('weekoff'))
+    await choose('DEMO005')
+    await shoot('stamp-example.jpg', at(9, 40))
+    await say('Marked as week off', 'It goes into the register as WEEK OFF.', 2400)
+    await back()
+
+    await say('QR location', 'The QR style puts the place in a code, so anyone can scan it.', 2600)
+    await press(pill('qr'))
+    await shoot('stamp-example.jpg', at(9, 45))
+    await back()
+
+    await say('The register', 'Open Settings, then the Attendance register, to see everything in one list.', 2800)
+    await press('[data-open="settings"]'); await wait(500)
+    await press('[data-open="registerSheet"]'); await wait(900)
+    await say('Every entry in one place', 'Filter by section, export a CSV for Excel, or send to your team’s shared register.', 4200, 'low')
+    await press('#hubClose')
+    await say('That is the tour', 'The demo people and photos are removed now. Find this tour again in Settings.', 3600)
+  } catch (error) {
+    if (error?.message !== 'skipped') console.warn(error)
+  } finally {
+    clearInterval(host)
+    scene.remove()
+    root.remove()
+    api.end()
+  }
+}
+
+$('settingsTour').addEventListener('click', () => {
+  if (demoOn) return
+  $('settings').close()
+  if ($('controls').hidden) { message('Start the camera first, then open the tour from Settings.', 5000); return }
+  startTour(window.geoziptagDemo)
+})
+
 $('settingsPhoneCamera').addEventListener('click', () => {
   $('settings').close()
   if (hasPhoneCamera) openPhoneCamera(!noGps() && !timestampOnly)
@@ -5866,7 +6079,7 @@ function renderLiveStamp() {
     liveStampSettled = !locating || !!(place?.address && place?.map) || performance.now() - liveStampSince > 6000
     if (liveStampSettled) liveStamp.classList.add('settled')
   }
-  const edges = drawStamp(liveStamp, { snapshot, date: new Date(), picked: false, address: place?.address, map: place?.map, base: desktopLayout.matches ? undefined : width, attendance: currentAttendance() })
+  const edges = drawStamp(liveStamp, { snapshot, date: appNow(), picked: false, address: place?.address, map: place?.map, base: desktopLayout.matches ? undefined : width, attendance: currentAttendance() })
   if (desktopLayout.matches) { for (const id of ['logTap', 'idTap', 'mapTap', 'noteTap']) $(id).hidden = true; return }   // the phone's tap spots over the card are not used with a mouse
   placeLogTap(frame, edges, scale)
   // Keeps the zoom buttons clear of the stamp preview when the stamp is at the bottom.

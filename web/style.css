@@ -1535,3 +1535,21 @@ dialog .sec-chip.editing input:focus { outline: none; }
 
 .quality-hint { margin: 0; padding: .1rem 1rem .8rem 3.6rem; color: var(--text-2); font-size: .85rem; line-height: 1.4; }
 .quality-hint[hidden] { display: none; }
+
+/* ---- Tour with demo people ---- */
+.tour-scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.viewfinder.photo-review .tour-scene { visibility: hidden; }
+.tour-root { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; }
+.tour-shield { position: absolute; inset: 0; pointer-events: auto; background: transparent; }
+.tour-finger { position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 50%; background: #ffd60a55; box-shadow: 0 0 0 2px #ffd60a, 0 6px 18px #0009; opacity: 0; transition: transform .7s var(--ease), opacity .2s; pointer-events: none; }
+.tour-finger.on { opacity: 1; }
+.tour-finger.tap { background: #ffd60acc; scale: .82; transition: transform .7s var(--ease), opacity .2s, scale .15s; }
+.tour-card { position: absolute; left: 12px; right: 12px; top: max(12px, env(safe-area-inset-top)); max-width: 30rem; margin-inline: auto; padding: .8rem 1rem; border-radius: var(--radius-m); background: #101416f2; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong), 0 12px 34px #000a; pointer-events: auto; }
+.tour-card.low { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); }
+.tour-step { margin: 0; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+.tour-title { margin: .1rem 0 .15rem; font-size: 1.05rem; }
+.tour-text { margin: 0; color: var(--text-2); font-size: .92rem; line-height: 1.4; }
+.tour-controls { display: flex; gap: .5rem; margin-top: .6rem; }
+.tour-button { min-height: 40px; padding: 0 1rem; border-radius: 999px; background: var(--surface-3); color: var(--text); font-weight: 700; }
+.tour-button.quiet { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-2); }
+@media (prefers-reduced-motion: reduce) { .tour-finger { transition: opacity .2s; } }
