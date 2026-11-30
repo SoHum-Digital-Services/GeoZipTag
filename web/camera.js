@@ -390,6 +390,7 @@ function softStopCamera() {
   stream = undefined
   video.srcObject = null
   video.hidden = true
+  for (const property of ['width', 'height', 'left', 'top', 'right', 'bottom']) video.style.removeProperty(property)   // no size left over from the other camera
   cancelCountdown()
   cameraHardware = undefined
   $('zoomControl').hidden = true
@@ -451,6 +452,10 @@ async function startCamera(nextFacing = facing, { soft = false } = {}) {
     }
     $('start').hidden = true
     video.hidden = false
+    // The video (video mode and web cameras) is sized by script. 'playing' can arrive while it is still hidden,
+    // which skips the sizing, so size it again now that it is visible, and once more after the next frame.
+    coverVideo()
+    requestAnimationFrame(coverVideo)
     $('shutter').hidden = false
     showLiveControls(track)
     track.addEventListener('ended', () => {
@@ -1062,7 +1067,10 @@ function formatCoordinates({ lat, lon }) {
 // bottom edges, tab included, in canvas pixels.
 function drawStamp(canvas, { snapshot, date, picked, address, map, template = preferences.template, position = preferences.position, example = false, note = stampNote, base, attendance }) {
   const ctx = canvas.getContext('2d')
-  const unit = (base || Math.min(canvas.width, canvas.height)) / 460
+  // On a laptop or desktop (mouse, wide window) the card is drawn smaller: a webcam photo is wide, and the phone-sized card
+  // would cover two thirds of it. Phones and touch tablets keep the size they have always had.
+  const desktop = !example && window.matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)').matches
+  const unit = (base || Math.min(canvas.width, canvas.height)) / 460 * (desktop ? 0.7 : 1)
   const w = canvas.width / unit, h = canvas.height / unit
   const inset = 10, padding = 8, radius = 11
   // Date & time stamps get a calendar tile where the satellite stamp has its map, so all cards match.
@@ -1087,6 +1095,7 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
 
   ctx.save()
   ctx.scale(unit, unit)
+  if (desktop) ctx.translate(Math.max(0, (w - 2 * inset - width) / 2), 0)   // a small card on a wide photo sits in the middle, not against the left edge
   ctx.textBaseline = 'top'
   function add(text, size, color, weight = 500, { maxLines = 2, tracking = 0, gapAfter = 0 } = {}) {
     if (!text) return
@@ -2425,6 +2434,15 @@ window.onPhotoDeleted = (name, ok) => {
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !$('review').hidden && !document.querySelector('dialog[open]')) closePhotoView()
 })
+// Desktop: Space takes the photo (or starts / stops the video) when nothing else has the keyboard.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== ' ' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.target.closest?.('input, textarea, select, button, a, [contenteditable], dialog') || document.querySelector('dialog[open]')) return
+  const shutter = $('shutter')
+  if (!$('review').hidden || shutter.hidden || shutter.disabled) return
+  event.preventDefault()
+  shutter.click()
+})
 // ---- Swipe sideways in the photo view to browse the last photos (left: the next, newer one; right: the older one) ----
 {
   const area = $('result').parentElement
@@ -2525,6 +2543,16 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     // Standard quality: at most 2560 pixels on the long side (about 1 MB), for quick sharing.
     let fit = preferences.quality === 'standard' ? Math.min(1, 2560 / Math.max(crop.width, crop.height)) : 1
     fit = Math.min(fit, speedFit(crop.width * crop.height, phoneShot ? 'phone' : 'page'))   // a slow phone gets a smaller picture, so stamping stays quick
+    // Laptop webcams give 1280 x 720 or less. The card is drawn in the picture's own pixels, so on a big screen it looks soft;
+    // a small webcam picture is enlarged (at most twice) to about 1920 pixels first, so the card text and map are drawn sharp.
+    if (live && !phoneShot && window.matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)').matches) {
+      const longSide = Math.max(crop.width, crop.height)
+      // Aim for about the number of pixels the picture takes on this screen (a retina laptop shows it about 2800 wide), no more than
+      // 2.25 times the webcam picture, and within the Standard-quality limit when that is chosen.
+      const limit = preferences.quality === 'standard' ? 2560 : 2880
+      const target = Math.min(limit, Math.max(1920, Math.round(window.innerWidth * (window.devicePixelRatio || 1))))
+      if (longSide < target) fit = Math.max(fit, Math.min(2.25, target / longSide))
+    }
     canvas = document.createElement('canvas')
     canvas.width = Math.round(crop.width * fit)
     canvas.height = Math.round(crop.height * fit)
@@ -2533,6 +2561,7 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     // Mirror (Camera settings): front-camera photos saved as seen in the preview.
     const mirrored = live && facing === 'user' && preferences.mirrorFront
     if (mirrored) context.setTransform(-1, 0, 0, 1, canvas.width, 0)
+    context.imageSmoothingQuality = 'high'
     if (!phoneShot) context.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height)
     if (mirrored) context.setTransform(1, 0, 0, 1, 0, 0)
     mark('draw')
@@ -5787,15 +5816,25 @@ if (launchCover) {
 const liveStamp = $('liveStamp')
 let liveStampSettled = false, liveStampSince = performance.now()
 const phoneLayout = window.matchMedia('(max-width: 759px)')
+const desktopLayout = window.matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)')   // laptops and desktops with a mouse or trackpad
 let liveStampBox = '', stampClearance = ''
 function renderLiveStamp() {
   if (document.hidden) return   // nothing to see while the app is in the background (saves battery)
-  const show = phoneLayout.matches && (!video.hidden || switching) && $('review').hidden && !earlyPreview
+  const show = (phoneLayout.matches || (desktopLayout.matches && video.videoWidth > 0)) && (!video.hidden || switching) && $('review').hidden && !earlyPreview
   liveStamp.hidden = !show
   if (!show) { for (const id of ['logTap', 'idTap', 'mapTap', 'noteTap']) $(id).hidden = true; $('logChoice').hidden = true; return }
   const scale = Math.min(window.devicePixelRatio || 1, 3)
   // The stamp preview sits exactly where it lands on the photo, behind the see-through controls.
-  const frame = video.parentElement.getBoundingClientRect()
+  let frame = video.parentElement.getBoundingClientRect()
+  if (desktopLayout.matches) {
+    // Laptops: the picture is shown whole inside the (wider) preview, and the photo is cut to the chosen shape from its centre.
+    // The card is drawn over exactly that part, so the preview shows what the saved photo will carry.
+    const fit = Math.min(frame.width / video.videoWidth, frame.height / video.videoHeight)
+    const crop = cropToShape(video.videoWidth, video.videoHeight)
+    const left = frame.left + (frame.width - video.videoWidth * fit) / 2 + crop.x * fit
+    const top = frame.top + (frame.height - video.videoHeight * fit) / 2 + crop.y * fit
+    frame = { left, top, width: crop.width * fit, height: crop.height * fit, right: left + crop.width * fit, bottom: top + crop.height * fit }
+  }
   const box = `${frame.left}/${frame.top}/${frame.width}/${frame.height}`
   if (box !== liveStampBox) {   // styles are only written when they change, so the page is not re-laid out every second
     liveStampBox = box
@@ -5814,7 +5853,8 @@ function renderLiveStamp() {
     liveStampSettled = !locating || !!(place?.address && place?.map) || performance.now() - liveStampSince > 6000
     if (liveStampSettled) liveStamp.classList.add('settled')
   }
-  const edges = drawStamp(liveStamp, { snapshot, date: new Date(), picked: false, address: place?.address, map: place?.map, base: width, attendance: currentAttendance() })
+  const edges = drawStamp(liveStamp, { snapshot, date: new Date(), picked: false, address: place?.address, map: place?.map, base: desktopLayout.matches ? undefined : width, attendance: currentAttendance() })
+  if (desktopLayout.matches) { for (const id of ['logTap', 'idTap', 'mapTap', 'noteTap']) $(id).hidden = true; return }   // the phone's tap spots over the card are not used with a mouse
   placeLogTap(frame, edges, scale)
   // Keeps the zoom buttons clear of the stamp preview when the stamp is at the bottom.
   const stampTop = frame.top + edges.top / scale
@@ -5880,6 +5920,22 @@ function stepStyle(direction) {
   const next = pills[Math.max(0, Math.min(pills.length - 1, index + direction))]
   if (!next || index < 0 || next.dataset.template === preferences.template || busy) return
   next.click(); haptic()
+}
+// Laptops: a two-finger swipe sideways on the trackpad (a horizontal wheel) steps the stamp style, like swiping the card on a phone.
+// One swipe moves one card; the trackpad's coasting after the fingers lift is ignored, and the browser's own back / forward swipe is held off.
+{
+  let travel = 0, lastWheel = 0, spent = false
+  $('controls').closest('main').addEventListener('wheel', event => {
+    if (!desktopLayout.matches || !$('review').hidden || document.querySelector('dialog[open]')) return
+    if (Math.abs(event.deltaX) < 1.5 * Math.abs(event.deltaY) || event.ctrlKey) return   // mostly sideways only; pinch-zoom and scrolling pass by
+    event.preventDefault()
+    const now = performance.now()
+    if (now - lastWheel > 220) { travel = 0; spent = false }   // a fresh swipe
+    lastWheel = now
+    if (spent) return
+    travel += event.deltaX
+    if (Math.abs(travel) >= 70) { spent = true; stepStyle(travel > 0 ? 1 : -1) }   // fingers swiped left = the next card
+  }, { passive: false })
 }
 function cardGesture(button, { tap, vertical }) {
   let start, swiped = false

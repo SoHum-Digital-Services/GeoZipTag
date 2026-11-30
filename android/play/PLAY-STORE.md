@@ -26,6 +26,18 @@ Everything to copy into Play Console. The app is published by **SoHum Digital Se
    details). Google also asks you to verify a contact phone and email, and to sign in to the Play Console
    app on an Android phone.
 
+### Where the developer account stands (30 Nov 2026)
+
+- **D-U-N-S: created** for SOHUM DIGITAL SERVICES by Dun & Bradstreet (verified through the national registry).
+  The number is **not written in this repository** (it is public); the owner keeps it with the D&B email
+  sent to info@sohum.cc, and types it into the Apple and Google forms.
+- **Open: wrong state in D&B's record.** D&B shows the village in "Andhra Pradesh"; the address is in
+  Telangana (Nalgonda 508254). Ask D&B to correct it before applying as an Organization, because the stores
+  compare the address with the D-U-N-S record. Apple also needs a few days before it can look the number up.
+- **For now:** the app goes to Play internal testing from a **Personal** account, developer name **SoHum**,
+  contact email info@sohum.cc. Moving the app to an Organization account later is a separate step
+  (Google's app transfer), and the developer name can then change to the full company name.
+
 ## 2. Create the app
 
 Play Console → **Create app**:
