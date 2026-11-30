@@ -2538,6 +2538,12 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     // Standard quality: at most 2560 pixels on the long side (about 1 MB), for quick sharing.
     let fit = preferences.quality === 'standard' ? Math.min(1, 2560 / Math.max(crop.width, crop.height)) : 1
     fit = Math.min(fit, speedFit(crop.width * crop.height, phoneShot ? 'phone' : 'page'))   // a slow phone gets a smaller picture, so stamping stays quick
+    // Laptop webcams give 1280 x 720 or less. The card is drawn in the picture's own pixels, so on a big screen it looks soft;
+    // a small webcam picture is enlarged (at most twice) to about 1920 pixels first, so the card text and map are drawn sharp.
+    if (live && !phoneShot && window.matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)').matches) {
+      const longSide = Math.max(crop.width, crop.height)
+      if (longSide < 1920) fit = Math.max(fit, Math.min(2, 1920 / longSide))
+    }
     canvas = document.createElement('canvas')
     canvas.width = Math.round(crop.width * fit)
     canvas.height = Math.round(crop.height * fit)
@@ -2546,6 +2552,7 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     // Mirror (Camera settings): front-camera photos saved as seen in the preview.
     const mirrored = live && facing === 'user' && preferences.mirrorFront
     if (mirrored) context.setTransform(-1, 0, 0, 1, canvas.width, 0)
+    context.imageSmoothingQuality = 'high'
     if (!phoneShot) context.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height)
     if (mirrored) context.setTransform(1, 0, 0, 1, 0, 0)
     mark('draw')
