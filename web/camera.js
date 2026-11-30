@@ -5087,14 +5087,15 @@ function tourData(start) {
   const person = (n, name, section) => ({ id: `DEMO00${n}`, name: `Demo · ${name}`, section, shift: morning })
   const day = new Date(start); day.setDate(day.getDate() - 1)
   const two = (v) => String(v).padStart(2, '0'), dmy = `${two(day.getDate())}/${two(day.getMonth() + 1)}/${day.getFullYear()}`
-  const row = (id, name, action, clock, status) => ({ id, name, section: 'demo-office', action, time: day.toISOString(), date: dmy, clock, place: 'Demo Office', status })
+  const row = (id, name, action, clock, status) => { const [h, m, sec] = clock.split(':').map(Number), when = new Date(day); when.setHours(h, m, sec, 0)
+    return { id, name, section: 'demo-office', action, time: when.toISOString(), date: dmy, clock, place: 'Demo Office', status } }
   return {
     start,
     sections: [{ id: 'demo-office', name: 'Demo · Office Staff', subs: [] }, { id: 'demo-field', name: 'Demo · Field Team', subs: [] }],
     shifts: [morning, { id: 'demo-night', name: 'Demo · Night', start: '21:00', end: '05:00' }],
     employees: { me: 'DEMO001', list: [person(1, 'Anita Rao', 'demo-office'), person(2, 'Ravi Kumar', 'demo-office'), person(3, 'Meena Iyer', 'demo-field'),
       person(4, 'Karan Singh', 'demo-field'), person(5, 'Divya Nair', 'demo-field')] },
-    register: [row('DEMO001', 'Demo · Anita Rao', 'out', '17:04:12', 'ON TIME'), row('DEMO001', 'Demo · Anita Rao', 'in', '08:57:30', 'ON TIME')]
+    register: [row('DEMO001', 'Demo · Anita Rao', 'in', '08:57:30', 'ON TIME'), row('DEMO001', 'Demo · Anita Rao', 'out', '17:04:12', 'ON TIME')]   // oldest first: yesterday she logged out, so today starts with Log in
   }
 }
 
@@ -5153,7 +5154,7 @@ async function startTour(api) {
   const row = (listId, id) => () => [...document.querySelectorAll(`${listId} > button`)].find(b => b.textContent.includes(id))
   // What the camera "sees" during the tour is the demo photo, not the user's real surroundings.
   const scene = el('img', 'tour-scene'); scene.alt = ''
-  const viewfinder = document.querySelector('.viewfinder'); viewfinder.prepend(scene)
+  $('video').after(scene)   // above the camera picture (a browser camera is opaque), below the live stamp and the controls
   const look = (photo) => { scene.src = asset(photo) }
   const shoot = async (photo, when) => {
     look(photo)
