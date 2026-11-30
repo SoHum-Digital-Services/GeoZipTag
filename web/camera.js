@@ -2878,7 +2878,7 @@ function showUndo(attendance, entry, logged) {
     updateEmployeeSummary(); showLogChoice(); renderLiveStamp()
     message(sent ? 'Removed here. It was already sent to your team’s register.' : `${attendance.group ? 'Group photo' : logWord(attendance.action)} undone`, sent ? 5000 : 2500)
   }
-  undoTimer = setTimeout(() => toastHide(toast), 7000)
+  undoTimer = setTimeout(() => toastHide(toast), 3000)   // long enough to undo a wrong photo, short enough not to cover the stamp
 }
 function updateEmployeeSummary() {
   const count = allEmployees().length
