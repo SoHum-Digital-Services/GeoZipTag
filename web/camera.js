@@ -2425,6 +2425,15 @@ window.onPhotoDeleted = (name, ok) => {
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !$('review').hidden && !document.querySelector('dialog[open]')) closePhotoView()
 })
+// Desktop: Space takes the photo (or starts / stops the video) when nothing else has the keyboard.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== ' ' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.target.closest?.('input, textarea, select, button, a, [contenteditable], dialog') || document.querySelector('dialog[open]')) return
+  const shutter = $('shutter')
+  if (!$('review').hidden || shutter.hidden || shutter.disabled) return
+  event.preventDefault()
+  shutter.click()
+})
 // ---- Swipe sideways in the photo view to browse the last photos (left: the next, newer one; right: the older one) ----
 {
   const area = $('result').parentElement
