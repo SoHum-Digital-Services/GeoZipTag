@@ -390,6 +390,7 @@ function softStopCamera() {
   stream = undefined
   video.srcObject = null
   video.hidden = true
+  for (const property of ['width', 'height', 'left', 'top', 'right', 'bottom']) video.style.removeProperty(property)   // no size left over from the other camera
   cancelCountdown()
   cameraHardware = undefined
   $('zoomControl').hidden = true
@@ -451,6 +452,10 @@ async function startCamera(nextFacing = facing, { soft = false } = {}) {
     }
     $('start').hidden = true
     video.hidden = false
+    // The video (video mode and web cameras) is sized by script. 'playing' can arrive while it is still hidden,
+    // which skips the sizing, so size it again now that it is visible, and once more after the next frame.
+    coverVideo()
+    requestAnimationFrame(coverVideo)
     $('shutter').hidden = false
     showLiveControls(track)
     track.addEventListener('ended', () => {
