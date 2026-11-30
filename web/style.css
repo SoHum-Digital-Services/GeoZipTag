@@ -956,6 +956,8 @@ dialog label.file-drop:hover { border-color: var(--text-3); background: var(--su
   .camera .review > #save { flex: 1 1 14rem; width: auto; }
   .camera .review > #share { flex: 1 1 9rem; width: auto; }
   .camera .review > #deletePhoto { flex: 0 0 3rem !important; width: 3rem !important; padding: 0; border-radius: 999px !important; }
+  .live-stamp { display: block; position: fixed; inset: auto; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .35s ease; }   /* the card preview over the picture */
+  .live-stamp.settled { opacity: 1; }
   .camera .camera-panel { top: 66px; right: 1.25rem; left: auto; width: 26rem; padding: .6rem; border-radius: 16px; background: var(--surface-2); box-shadow: 0 12px 40px #000a; }
 }
 
