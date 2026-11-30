@@ -5051,14 +5051,7 @@ updateTemplateLabel()
 
 window.geoziptagDemo = {
   get on() { return demoOn },
-  begin(data) {
-    if (demoOn) return
-    demoOn = true
-    const keep = (key) => typeof key === 'string' && /^(geoziptag|geostamp)/.test(key)
-    const setItem = Storage.prototype.setItem, removeItem = Storage.prototype.removeItem
-    Storage.prototype.setItem = function (key, value) { if (this === localStorage && keep(key)) return; return setItem.call(this, key, value) }
-    Storage.prototype.removeItem = function (key) { if (this === localStorage && keep(key)) return; return removeItem.call(this, key) }
-    this.restore = () => { Storage.prototype.setItem = setItem; Storage.prototype.removeItem = removeItem }
+  load(data) {
     employees = data.employees; register = data.register; sections = data.sections; shifts = data.shifts
     team = null; teamQueue = []; passports = {}
     selectedEmployeeId = employees.me; logOverride = undefined; wheelSec = 'all'; wheelSub = ''
@@ -5067,6 +5060,22 @@ window.geoziptagDemo = {
     demoAt = data.start
     placeCache = placeEntry(demoFix)   // the demo place (no network), instead of the real one
     renderLiveStamp()
+  },
+  begin(data) {
+    if (demoOn) return
+    demoOn = true
+    const keep = (key) => typeof key === 'string' && /^(geoziptag|geostamp)/.test(key)
+    const setItem = Storage.prototype.setItem, removeItem = Storage.prototype.removeItem
+    Storage.prototype.setItem = function (key, value) { if (this === localStorage && keep(key)) return; return setItem.call(this, key, value) }
+    Storage.prototype.removeItem = function (key) { if (this === localStorage && keep(key)) return; return removeItem.call(this, key) }
+    this.restore = () => { Storage.prototype.setItem = setItem; Storage.prototype.removeItem = removeItem }
+    this.load(data)
+  },
+  async settle() {   // between chapters: nothing open, nothing busy
+    while (busy) await new Promise(r => setTimeout(r, 50))
+    document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close())
+    if (!$('review').hidden) closePhotoView()
+    toastHide($('undoToast'))
   },
   setClock(at) { demoAt = at; renderLiveStamp() },
   async photo(url, at) {
@@ -5082,20 +5091,33 @@ window.geoziptagDemo = {
 // user's own data exactly as it was.
 const tourSpeed = () => Number.isFinite(window.__tourSpeed) ? window.__tourSpeed : 1
 
-function tourData(start) {
+function tourData(start, before = 0) {
   const morning = { id: 'demo-morning', name: 'Demo · Morning', start: '09:00', end: '17:00', days: [1, 2, 3, 4, 5, 6] }
   const person = (n, name, section) => ({ id: `DEMO00${n}`, name: `Demo · ${name}`, section, shift: morning })
-  const day = new Date(start); day.setDate(day.getDate() - 1)
-  const two = (v) => String(v).padStart(2, '0'), dmy = `${two(day.getDate())}/${two(day.getMonth() + 1)}/${day.getFullYear()}`
-  const row = (id, name, action, clock, status) => { const [h, m, sec] = clock.split(':').map(Number), when = new Date(day); when.setHours(h, m, sec, 0)
-    return { id, name, section: 'demo-office', action, time: when.toISOString(), date: dmy, clock, place: 'Demo Office', status } }
+  const two = (v) => String(v).padStart(2, '0')
+  const entry = (daysAgo, id, name, section, action, clock, status, extra) => {
+    const day = new Date(start); day.setDate(day.getDate() - daysAgo)
+    const [h, m, sec] = clock.split(':').map(Number); day.setHours(h, m, sec, 0)
+    return { id, name, section, action, time: day.toISOString(), date: `${two(day.getDate())}/${two(day.getMonth() + 1)}/${day.getFullYear()}`, clock, place: 'Demo Office', status, ...extra }
+  }
+  const anita = 'Demo · Anita Rao', ravi = 'Demo · Ravi Kumar', meena = 'Demo · Meena Iyer', karan = 'Demo · Karan Singh', divya = 'Demo · Divya Nair'
+  // Yesterday's rows are always there (oldest first, so today starts with Log in); each chapter adds today's rows as it is played.
+  const rows = [entry(1, 'DEMO001', anita, 'demo-office', 'in', '08:57:30', 'ON TIME'), entry(1, 'DEMO001', anita, 'demo-office', 'out', '17:04:12', 'ON TIME')]
+  const chapterRows = {
+    2: () => [entry(0, 'DEMO001', anita, 'demo-office', 'in', '09:02:00', 'ON TIME')],
+    3: () => [entry(0, 'DEMO002', ravi, 'demo-office', 'in', '09:24:00', 'LATE 24 MIN')],
+    4: () => [['DEMO001', anita, 'demo-office'], ['DEMO002', ravi, 'demo-office'], ['DEMO003', meena, 'demo-field'], ['DEMO004', karan, 'demo-field']]
+      .map(([id, name, section]) => entry(0, id, name, section, 'out', '17:05:00', 'ON TIME', { group: 4 })),
+    5: () => [entry(0, 'DEMO005', divya, 'demo-field', 'weekoff', '17:10:00', 'WEEK OFF')]
+  }
+  for (let chapter = 2; chapter < before; chapter++) rows.push(...(chapterRows[chapter]?.() || []))
   return {
     start,
     sections: [{ id: 'demo-office', name: 'Demo · Office Staff', subs: [] }, { id: 'demo-field', name: 'Demo · Field Team', subs: [] }],
     shifts: [morning, { id: 'demo-night', name: 'Demo · Night', start: '21:00', end: '05:00' }],
     employees: { me: 'DEMO001', list: [person(1, 'Anita Rao', 'demo-office'), person(2, 'Ravi Kumar', 'demo-office'), person(3, 'Meena Iyer', 'demo-field'),
       person(4, 'Karan Singh', 'demo-field'), person(5, 'Divya Nair', 'demo-field')] },
-    register: [row('DEMO001', 'Demo · Anita Rao', 'in', '08:57:30', 'ON TIME'), row('DEMO001', 'Demo · Anita Rao', 'out', '17:04:12', 'ON TIME')]   // oldest first: yesterday she logged out, so today starts with Log in
+    register: rows
   }
 }
 
@@ -5110,27 +5132,41 @@ async function startTour(api) {
   // ---- the tour's own screen furniture: a shield that swallows stray taps, a finger, and a caption card ----
   const root = el('div', 'tour-root'), shield = el('div', 'tour-shield'), finger = el('div', 'tour-finger'), card = el('div', 'tour-card')
   const label = el('p', 'tour-step'), title = el('h2', 'tour-title'), body = el('p', 'tour-text')
-  const controls = el('div', 'tour-controls'), pauseButton = el('button', 'tour-button', 'Pause'), skipButton = el('button', 'tour-button quiet', 'Skip tour')
-  pauseButton.type = skipButton.type = 'button'
-  controls.append(pauseButton, skipButton); card.append(label, title, body, controls); root.append(shield, finger, card)
+  const controls = el('div', 'tour-controls'), backButton = el('button', 'tour-button round', '‹'), pauseButton = el('button', 'tour-button', 'Pause')
+  const nextButton = el('button', 'tour-button round', '›'), skipButton = el('button', 'tour-button quiet', 'Skip tour')
+  backButton.type = pauseButton.type = nextButton.type = skipButton.type = 'button'
+  backButton.setAttribute('aria-label', 'Previous chapter'); nextButton.setAttribute('aria-label', 'Next chapter')
+  controls.append(backButton, pauseButton, nextButton, skipButton); card.append(label, title, body, controls); root.append(shield, finger, card)
   root.setAttribute('role', 'status'); card.setAttribute('aria-live', 'polite')
   document.body.append(root)
-  let paused = false, skipped = false
+  let paused = false, skipped = false, index = 0, target
+  const go = (to) => { target = Math.max(0, Math.min(chapters.length - 1, to)); paused = false; pauseButton.textContent = 'Pause' }
   pauseButton.addEventListener('click', () => { paused = !paused; pauseButton.textContent = paused ? 'Resume' : 'Pause' })
   skipButton.addEventListener('click', () => { skipped = true; paused = false })
+  backButton.addEventListener('click', () => go(index - 1))
+  nextButton.addEventListener('click', () => go(index + 1))
+  let swipeFrom
+  for (const surface of [shield, card]) {   // swipe left for the next chapter, right for the previous one
+    surface.addEventListener('pointerdown', (event) => { swipeFrom = event.clientX })
+    surface.addEventListener('pointerup', (event) => {
+      if (swipeFrom === undefined) return
+      const moved = event.clientX - swipeFrom; swipeFrom = undefined
+      if (Math.abs(moved) > 60) go(index + (moved < 0 ? 1 : -1))
+    })
+  }
   const host = setInterval(() => {   // an open sheet blocks everything outside it, so the tour moves into the open sheet
-    const target = document.querySelector('dialog[open]') || document.body
-    if (root.parentNode !== target) target.append(root)
+    const parent = document.querySelector('dialog[open]') || document.body
+    if (root.parentNode !== parent) parent.append(root)
   }, 150)
   const origin = () => { const r = root.getBoundingClientRect(); return { x: r.left, y: r.top } }
+  const check = () => { if (skipped) throw new Error('skipped'); if (target !== undefined) throw new Error('jump') }
   const wait = async (ms) => {
     let left = ms * tourSpeed()
-    while (left > 0 || paused) { if (skipped) throw new Error('skipped'); const step = Math.min(left, 100); await new Promise(r => setTimeout(r, paused ? 100 : step)); if (!paused) left -= step }
-    if (skipped) throw new Error('skipped')
+    while (left > 0 || paused) { check(); const step = Math.min(left, 100); await new Promise(r => setTimeout(r, paused ? 100 : step)); if (!paused) left -= step }
+    check()
   }
-  let stepNo = 0
   const say = async (heading, text, ms = 3200, where) => {
-    label.textContent = `Demo · step ${++stepNo}`; title.textContent = heading; body.textContent = text
+    title.textContent = heading; body.textContent = text
     card.classList.toggle('low', where === 'low')
     await wait(ms)
   }
@@ -5171,58 +5207,93 @@ async function startTour(api) {
     await press('#wheelClose')
   }
 
+  // The chapters are also the YouTube chapters of the tour video. Each one starts from a clean, known state, so the
+  // arrows and swipes can go to any of them.
+  const chapters = [
+    { name: 'Welcome', run: async () => {
+      look('stamp-example.jpg')
+      await say('Welcome', 'A 2-minute tour with made-up people and AI-generated photos. Nothing is saved or sent, and your own data comes back when it ends. Swipe or use the arrows to move between chapters.', 6000)
+    } },
+    { name: 'Satellite stamp', run: async () => {
+      look('stamp-example.jpg')
+      await say('Satellite stamp', 'Every photo can carry the place, address, map, date and time. Pick the Satellite style, then press the shutter.', 2600)
+      await press(pill('satellite'))
+      await shoot('stamp-example.jpg', at(8, 51))
+      await say('There it is', 'The stamp is part of the photo, so anyone can see where and when it was taken.', 3000)
+      await back()
+    } },
+    { name: 'Photo attendance', run: async () => {
+      look('demo-anita.jpg')
+      await say('Photo attendance', 'Now Attendance: log in or log out with a photo. First, pick who is in front of the camera.', 3000)
+      await press(pill('attendance'))
+      await choose('DEMO001', 'in')
+      await say('Anita logs in', 'The stamp shows her ID, name, LOG IN, the time and the place. ON TIME comes from her shift.', 2400)
+      await shoot('demo-anita.jpg', at(9, 2))
+      await say('One row in the register', 'Every photo adds a row: date, time, place and ON TIME, LATE or EARLY. You can undo it right after.', 3600)
+      await back()
+    } },
+    { name: 'Late arrival', run: async () => {
+      look('demo-ravi.jpg')
+      await say('Ravi is late', 'A different person, a later time.', 2000)
+      await press(pill('attendance'))
+      await choose('DEMO002', 'in')
+      await shoot('demo-ravi.jpg', at(9, 24))
+      await say('LATE 24 MIN', 'Late and early arrivals are marked for you, using each person’s shift.', 3200)
+      await back()
+    } },
+    { name: 'Group photo', run: async () => {
+      look('demo-team.jpg')
+      await say('Group photo', 'Several people in one photo? Use Group, tick everyone, and take one photo. Each person gets their own row.', 3400)
+      await press(pill('group'))
+      await press('#employeeButton'); await wait(500)
+      await press('#groupClear')
+      for (const id of ['DEMO001', 'DEMO002', 'DEMO003', 'DEMO004']) await press(row('#groupList', id))
+      await press('#groupLog [data-glog="out"]')
+      await press('#wheelClose')
+      await shoot('demo-team.jpg', at(17, 5))
+      await say('Group of 4', 'Everyone logs out together at the end of the day: one photo, four register rows, with the names listed under the stamp.', 3600)
+      await back()
+    } },
+    { name: 'Week Off', run: async () => {
+      look('stamp-example.jpg')
+      await say('Week Off', 'A day off? Choose Week Off. Where the photo was taken does not matter.', 2800)
+      await press(pill('weekoff'))
+      await choose('DEMO005')
+      await shoot('stamp-example.jpg', at(17, 10))
+      await say('Marked as week off', 'It goes into the register as WEEK OFF.', 2400)
+      await back()
+    } },
+    { name: 'QR location', run: async () => {
+      look('stamp-example.jpg')
+      await say('QR location', 'The QR style puts the place in a code, so anyone can scan it.', 2600)
+      await press(pill('qr'))
+      await shoot('stamp-example.jpg', at(17, 15))
+      await back()
+    } },
+    { name: 'The register', run: async () => {
+      await say('The register', 'Open Settings, then the Attendance register, to see everything in one list.', 2800)
+      await press('[data-open="settings"]'); await wait(500)
+      await press('[data-open="registerSheet"]'); await wait(900)
+      await say('Every entry in one place', 'Filter by section, export a CSV for Excel, or send to your team’s shared register.', 4200, 'low')
+      await press('#hubClose')
+    } },
+    { name: 'That is the tour', run: async () => {
+      await say('That is the tour', 'The demo people and photos are removed now. Find this tour again in Settings.', 3600)
+    } }
+  ]
+
   try {
-    look('stamp-example.jpg')
-    await say('Welcome', 'A 2-minute tour with made-up people and AI-generated photos. Nothing is saved or sent, and your own data comes back when it ends.', 5200)
-    await say('Satellite stamp', 'Every photo can carry the place, address, map, date and time. Pick the Satellite style, then press the shutter.', 2600)
-    await press(pill('satellite')); await press('#shutter', { click: false })
-    await shoot('stamp-example.jpg', at(8, 51))
-    await say('There it is', 'The stamp is part of the photo, so anyone can see where and when it was taken.', 3000)
-    await back()
-
-    await say('Photo attendance', 'Now Attendance: log in or log out with a photo. First, pick who is in front of the camera.', 3000)
-    await press(pill('attendance'))
-    await choose('DEMO001', 'in')
-    await say('Anita logs in', 'The stamp shows her ID, name, LOG IN, the time and the place. ON TIME comes from her shift.', 2400)
-    await shoot('demo-anita.jpg', at(9, 2))
-    await say('One row in the register', 'Every photo adds a row: date, time, place and ON TIME, LATE or EARLY. You can undo it right after.', 3600)
-    await back()
-    await say('Ravi is late', 'A different person, a later time.', 2000)
-    await choose('DEMO002', 'in')
-    api.setClock(at(9, 24))
-    await shoot('demo-ravi.jpg', at(9, 24))
-    await say('LATE 24 MIN', 'Late and early arrivals are marked for you, using each person’s shift.', 3200)
-    await back()
-
-    await say('Group photo', 'Several people in one photo? Use Group, tick everyone, and take one photo. Each person gets their own row.', 3400)
-    await press(pill('group'))
-    await press('#employeeButton'); await wait(500)
-    await press('#groupClear')
-    for (const id of ['DEMO001', 'DEMO002', 'DEMO003', 'DEMO004']) await press(row('#groupList', id))
-    await press('#groupLog [data-glog="in"]')
-    await press('#wheelClose')
-    await shoot('demo-team.jpg', at(9, 31))
-    await say('Group of 4', 'One photo, four register rows, with the names listed under the stamp.', 3200)
-    await back()
-
-    await say('Week Off', 'A day off? Choose Week Off. Where the photo was taken does not matter.', 2800)
-    await press(pill('weekoff'))
-    await choose('DEMO005')
-    await shoot('stamp-example.jpg', at(9, 40))
-    await say('Marked as week off', 'It goes into the register as WEEK OFF.', 2400)
-    await back()
-
-    await say('QR location', 'The QR style puts the place in a code, so anyone can scan it.', 2600)
-    await press(pill('qr'))
-    await shoot('stamp-example.jpg', at(9, 45))
-    await back()
-
-    await say('The register', 'Open Settings, then the Attendance register, to see everything in one list.', 2800)
-    await press('[data-open="settings"]'); await wait(500)
-    await press('[data-open="registerSheet"]'); await wait(900)
-    await say('Every entry in one place', 'Filter by section, export a CSV for Excel, or send to your team’s shared register.', 4200, 'low')
-    await press('#hubClose')
-    await say('That is the tour', 'The demo people and photos are removed now. Find this tour again in Settings.', 3600)
+    while (index < chapters.length) {
+      label.textContent = `Chapter ${index + 1} of ${chapters.length} · ${chapters[index].name}`
+      try { await chapters[index].run(); index++ }
+      catch (error) {
+        if (error?.message !== 'jump') throw error
+        index = target; target = undefined
+        await api.settle()
+        api.load(tourData(start, index))
+        finger.classList.remove('on')
+      }
+    }
   } catch (error) {
     if (error?.message !== 'skipped') console.warn(error)
   } finally {
