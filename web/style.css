@@ -949,6 +949,13 @@ dialog label.file-drop:hover { border-color: var(--text-3); background: var(--su
   .camera .mode-track { display: grid; grid-template-columns: 1fr 1fr; transform: none !important; }   /* the page slides this strip on a phone; here both modes just sit side by side */
   .camera .mode-track button { min-height: 34px; padding: 0 1.1rem; border-radius: 9px; }
   .camera .mode-track button[aria-pressed=true] { background: var(--surface-3); }
+  /* After a photo: one compact centred row (Camera, Save, Share, Delete), not three bars across the window. */
+  .camera .review { width: min(100%, 46rem); justify-self: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; padding: .9rem 0 1.5rem; }
+  .camera .review > #adSlot, .camera .review > #saveOriginal, .camera .review > #sendTeamRow { flex: 1 1 100%; text-align: center; justify-content: center; }
+  .camera .review > #retake { flex: 0 0 auto; width: auto; padding-inline: 1.1rem; }
+  .camera .review > #save { flex: 1 1 14rem; width: auto; }
+  .camera .review > #share { flex: 1 1 9rem; width: auto; }
+  .camera .review > #deletePhoto { flex: 0 0 3rem !important; width: 3rem !important; padding: 0; border-radius: 999px !important; }
   .camera .camera-panel { top: 66px; right: 1.25rem; left: auto; width: 26rem; padding: .6rem; border-radius: 16px; background: var(--surface-2); box-shadow: 0 12px 40px #000a; }
 }
 
