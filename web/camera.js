@@ -2542,7 +2542,11 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     // a small webcam picture is enlarged (at most twice) to about 1920 pixels first, so the card text and map are drawn sharp.
     if (live && !phoneShot && window.matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)').matches) {
       const longSide = Math.max(crop.width, crop.height)
-      if (longSide < 1920) fit = Math.max(fit, Math.min(2, 1920 / longSide))
+      // Aim for about the number of pixels the picture takes on this screen (a retina laptop shows it about 2800 wide), no more than
+      // 2.25 times the webcam picture, and within the Standard-quality limit when that is chosen.
+      const limit = preferences.quality === 'standard' ? 2560 : 2880
+      const target = Math.min(limit, Math.max(1920, Math.round(window.innerWidth * (window.devicePixelRatio || 1))))
+      if (longSide < target) fit = Math.max(fit, Math.min(2.25, target / longSide))
     }
     canvas = document.createElement('canvas')
     canvas.width = Math.round(crop.width * fit)
