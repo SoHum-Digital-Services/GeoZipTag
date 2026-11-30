@@ -1062,7 +1062,10 @@ function formatCoordinates({ lat, lon }) {
 // bottom edges, tab included, in canvas pixels.
 function drawStamp(canvas, { snapshot, date, picked, address, map, template = preferences.template, position = preferences.position, example = false, note = stampNote, base, attendance }) {
   const ctx = canvas.getContext('2d')
-  const unit = (base || Math.min(canvas.width, canvas.height)) / 460
+  // On a laptop or desktop (mouse, wide window) the card is drawn smaller: a webcam photo is wide, and the phone-sized card
+  // would cover two thirds of it. Phones and touch tablets keep the size they have always had.
+  const desktop = !example && window.matchMedia('(min-width: 1000px) and (hover: hover) and (pointer: fine)').matches
+  const unit = (base || Math.min(canvas.width, canvas.height)) / 460 * (desktop ? 0.7 : 1)
   const w = canvas.width / unit, h = canvas.height / unit
   const inset = 10, padding = 8, radius = 11
   // Date & time stamps get a calendar tile where the satellite stamp has its map, so all cards match.
@@ -1087,6 +1090,7 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
 
   ctx.save()
   ctx.scale(unit, unit)
+  if (desktop) ctx.translate(Math.max(0, (w - 2 * inset - width) / 2), 0)   // a small card on a wide photo sits in the middle, not against the left edge
   ctx.textBaseline = 'top'
   function add(text, size, color, weight = 500, { maxLines = 2, tracking = 0, gapAfter = 0 } = {}) {
     if (!text) return
