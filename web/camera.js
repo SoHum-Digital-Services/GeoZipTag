@@ -5212,7 +5212,7 @@ async function startTour(api) {
   const chapters = [
     { name: 'Welcome', run: async () => {
       look('stamp-example.jpg')
-      await say('Welcome', 'A 2-minute tour with made-up people and AI-generated photos. Nothing is saved or sent, and your own data comes back when it ends. Swipe or use the arrows to move between chapters.', 6000)
+      await say('Welcome', 'A 2-minute tour with made-up people and AI-generated photos. Nothing is saved or sent, and your own data comes back when it ends. Swipe or use the arrows to move between chapters.', 9000)
     } },
     { name: 'Satellite stamp', run: async () => {
       look('stamp-example.jpg')
@@ -5278,7 +5278,7 @@ async function startTour(api) {
       await press('#hubClose')
     } },
     { name: 'That is the tour', run: async () => {
-      await say('That is the tour', 'The demo people and photos are removed now. Find this tour again in Settings.', 3600)
+      await say('That is the tour', 'The demo people and photos are removed now. Find this tour again in Settings.', 6500)
     } }
   ]
 
