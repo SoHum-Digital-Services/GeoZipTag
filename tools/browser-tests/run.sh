@@ -8,7 +8,7 @@ set -u
 here="$(cd "$(dirname "$0")" && pwd)"; web="$here/../../web"
 work="$(mktemp -d)"; cp "$here"/fixtures/* "$work"/   # suites write screenshots into this folder
 (cd "$web" && python3 -m http.server 8783 >/dev/null 2>&1 &) ; sleep 1
-suites=("$@"); [ ${#suites[@]} -eq 0 ] && suites=(subsections sections hub attendance shifts rotation rotui wheels wheelsec ux settings weekoff cardswipe pills groupphoto teamsections weekoffteam listscroll teamsend teamcheck)
+suites=("$@"); [ ${#suites[@]} -eq 0 ] && suites=(subsections sections hub attendance shifts rotation rotui wheels wheelsec ux settings weekoff cardswipe pills groupphoto teamsections weekoffteam listscroll teamsend teamcheck liveonly tour)
 fail=0
 for s in "${suites[@]}"; do
   out="$(cd "$here" && timeout 280 node "$s.js" "$work" 2>&1)"
