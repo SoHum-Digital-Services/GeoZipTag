@@ -8,7 +8,7 @@ video, and photo reports.
 
 | Platform | Version | Where it lives | Where to bump it |
 |---|---|---|---|
-| Android | **1.27** (version code 28) | `android/` | `android/app/build.gradle` (`versionName`, `versionCode`) |
+| Android | **1.28** (version code 29) | `android/` | `android/app/build.gradle` (`versionName`, `versionCode`) |
 | iPhone | **1.25** (build 26) | `ios/` | `ios/project.yml` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`) |
 | Web | dated automatically, e.g. `26.11.27-1650` | `web/` | nothing to bump: each publish is stamped with its date and time |
 
