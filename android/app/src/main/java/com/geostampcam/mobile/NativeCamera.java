@@ -122,6 +122,17 @@ final class NativeCamera implements TextureView.SurfaceTextureListener {
         main.post(() -> view.setVisibility(android.view.View.INVISIBLE));
     }
 
+    /** Closes the camera and runs done on the main thread once it has closed (the camera is not restarted). */
+    void stopAndThen(Runnable done) {
+        wanted = false;
+        orientation.disable();
+        handler().post(() -> {
+            close();
+            main.post(done);
+        });
+        main.post(() -> view.setVisibility(android.view.View.INVISIBLE));
+    }
+
     /** The activity went to the background: release the camera, but come back on resume. */
     void pause() {
         orientation.disable();

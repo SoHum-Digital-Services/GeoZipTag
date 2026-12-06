@@ -6352,7 +6352,11 @@ if (typeof android !== 'undefined' && android && typeof android.updateInfo === '
       })
     }
     $('checkUpdates').addEventListener('click', () => android.checkForUpdates())
-    $('updateReady').addEventListener('click', () => android.applyUpdate())
+    $('updateReady').addEventListener('click', () => {
+      // Not while the start-up checks are still running: a reload now would restart the camera mid-start.
+      if (launchCover?.isConnected) return
+      android.applyUpdate()
+    })
   }
 } else {
   $('appVersion').textContent = 'GeoZiptag · web version'
