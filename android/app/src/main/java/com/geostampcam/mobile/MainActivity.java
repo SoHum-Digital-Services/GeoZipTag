@@ -430,7 +430,9 @@ public final class MainActivity extends Activity {
         if (manual) sendOtaStatus("checking", "");
         updates.execute(() -> {
             OtaUpdater.Result result = updater.check();
-            if (manual || "ready".equals(result.state)) sendOtaStatus(result.state, result.detail);
+            // Background checks stage an update silently: it is applied on the next cold start (openWebFile
+            // promotes it on the first page load), so no "Update ready" pill appears over the camera.
+            if (manual) sendOtaStatus(result.state, result.detail);
         });
     }
 
@@ -771,9 +773,15 @@ public final class MainActivity extends Activity {
             });
         }
 
-        // Loads the page again, which switches to a downloaded update.
+        // Loads the page again, which switches to a downloaded update. The native camera is closed first and the
+        // page is reloaded only once it has really closed, so the new page starts with a free camera.
         @JavascriptInterface public void applyUpdate() {
-            runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) cameraView.loadUrl(HOME); });
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                nativeCamera.stopAndThen(() -> {
+                    if (!isFinishing() && !isDestroyed()) cameraView.loadUrl(HOME);
+                });
+            });
         }
 
         // ---- The phone's own camera (same calls as the iPhone app) ----
