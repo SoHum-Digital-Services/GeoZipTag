@@ -1,4 +1,4 @@
-# GeoZipTag status            updated 2026-11-28 by Desk · GeoZipTag (handover from the cloud session folded in)
+# GeoZipTag status            updated 2026-12-06 by Desk · GeoZipTag (Android live on Play, IARC rating done)
 
 Covers this repository (`SoHum-Digital-Services/GeoZipTag`, folder `GeoZipTag`; iOS and Android camera app, bundle `cc.sohum.geoziptag`). How this ledger works: `sohum-contracts` docs/OPERATING_MODEL.md. Facts below were read from the repository on 2026-11-28; nothing was run or deployed in this turn. "Not verified" means exactly that.
 
@@ -38,6 +38,14 @@ Covers this repository (`SoHum-Digital-Services/GeoZipTag`, folder `GeoZipTag`; 
 - [docs/briefs/GEOZIPTAG_APP_frontend.md](docs/briefs/GEOZIPTAG_APP_frontend.md): redeem row, verify, daily check, grace, hide the banner, behind a flag; for the cloud GeoZipTag session or a step session. Part 2 (team sign-in) waits on how the app signs in to SoHum (open).
 - Both pinned to `sohum-contracts` `0a2a17c`. Contracts, console-api (#9, #11) and console-web (#14) are merged per HQ.
 
+## Google Play Console setup (2026-12-02)
+
+- **Account:** Organization account in India. Developer display name: **SoHum Digital Services**. Legal organization name: **SOHUM DIGITAL SERVICES**. Registered location: India (street address omitted from this tracked ledger). Trader status shown: **Non-trader**. No associated developer accounts shown.
+- **Green checks shown:** the GeoZipTag website (`https://geoziptag.sohum.cc/`), Google's contact email and phone, and the public developer email (`info@sohum.cc`) and phone. The same number is listed for both phone fields. Private contact values and identity documents are omitted from this tracked ledger.
+- **Onboarding:** The latest Home screenshot shows **Create your first app** and no setup banner or identity tile. This confirms the Create app entry point is available. It does not independently confirm identity-document acceptance or production publishing eligibility. No app is listed on the account Home screen.
+- **Next:** The owner can select **Home → Create app** and start the GeoZipTag Android listing. Confirm package `cc.sohum.geoziptag` (matches `android/app/build.gradle`), choose **App** and the intended pricing and language, and review the declarations in Play Console. After creation, check the app dashboard for remaining tasks and prepare a signed Android App Bundle for internal testing.
+- **Content rating (2026-12-05/06):** the IARC questionnaire was submitted on 2026-12-05 and the rating is live for Google Play (notice emailed 2026-12-06). Global Rating ID: `b8dc7a58-5b2e-8717-8560-3fd324461514` (reusable on other IARC-licensed stores). The notice does not state the age rating itself; read it under Play Console → App content → Content rating. Redo the questionnaire only if a change alters the answers (for example user-to-user sharing or new content types). Rating check, if one looks wrong: 1-3 business days.
+
 ## Next
 
 1. Owner decisions (below), put to HQ. Desk · Console to be briefed by HQ on contracts#118 section 7 (registry entry, admin screens, HMAC credential); host of the actions service still open.
@@ -64,4 +72,4 @@ Covers this repository (`SoHum-Digital-Services/GeoZipTag`, folder `GeoZipTag`; 
 
 ## Live
 
-Browser app at https://sohum-digital-services.github.io/GeoZipTag/ and the wireless update channel (from `main`). Android and iPhone builds: store release state not verified here (README says test ads "until the store listings exist"). Entitlements, codes and console integration: **nothing exists or is live.** Not yet a row in the master document's status table (3.1); HQ to add (rule 11).
+Browser app at https://sohum-digital-services.github.io/GeoZipTag/ and the wireless update channel (from `main`). **Android is live on Google Play, India only** (confirmed 2026-12-06 from the owner's phone screenshots, signed in as a second Google account: public store page "GeoZiptag by SoHum" with an Install button, rated 3+, new screenshots; build 1.28, code 29; Play Console not opened from this desk). Known issue: fresh installs show "Update ready" at once because that build is older than the live web update; brief in [docs/briefs/GEOZIPTAG_ANDROID_update-prompt.md](docs/briefs/GEOZIPTAG_ANDROID_update-prompt.md). **1.29 (code 30) is coded, not built, not on `main`, not on Play** (cloud session commit `d0883ee` on `claude/app-ui-design-feedback-rkqqej`, 2026-12-06): background update checks stage silently and apply at the next cold start; the pill tap closes the camera first and is ignored during start-up. No signed AAB yet (needs the real AdMob IDs and the upload key, set locally by the owner); not run on a phone or emulator; the error-after-tap cause is still unconfirmed. iPhone: not on the App Store (sideload only; Apple Developer enrolment pending on the owner). Whether the live Android build runs the real AdMob IDs or Google's test IDs is not verified (the store page says "Contains ads"). Entitlements, codes and console integration: **nothing exists or is live.** Not yet a row in the master document's status table (3.1); HQ to add (rule 11).
