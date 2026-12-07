@@ -584,6 +584,30 @@ function currentFix() {
   return freshFix(fix, fixKeep)
 }
 
+// Satellite photos may fall back to the phone's last known location (see useLastKnownLocation). Every other mode
+// (Attendance, Group, QR) needs a precise, recent GPS reading: at most 30 s old and within 100 m.
+const preciseMode = () => preferences.template !== 'satellite'
+const preciseFix = { maxAgeMs: 30000, maxAccuracyM: 100 }
+let lastKnownFix   // the newest reading this session; kept when location is turned off
+function captureFix() {
+  if (demoOn) return demoFix
+  if (!preciseMode()) return currentFix()
+  const f = freshFix(fix, preciseFix.maxAgeMs)
+  return f && (f.manual || f.accuracy <= preciseFix.maxAccuracyM) ? f : undefined
+}
+
+// Satellite mode, live GPS has not answered in 5 s: use the phone's last known location instead of stopping.
+function useLastKnownLocation(action) {
+  const use = (found) => { if (pendingCapture !== action) return; clearGpsChoice(); action(found) }
+  const saved = lastKnownFix
+  const again = () => { if (pendingCapture === action) requestCapture(action, { waited: true }) }
+  if (!navigator.geolocation) { saved ? use(saved) : again(); return }
+  navigator.geolocation.getCurrentPosition(
+    ({ coords, timestamp }) => use({ lat: coords.latitude, lon: coords.longitude, timestamp: Math.min(timestamp, Date.now()), accuracy: coords.accuracy }),
+    () => { saved ? use(saved) : again() },
+    { enableHighAccuracy: false, maximumAge: Infinity, timeout: 2000 })
+}
+
 function freshFix(snapshot, maxAge = 60000) {
   return snapshot && (snapshot.manual || Date.now() - snapshot.timestamp <= maxAge) ? snapshot : undefined
 }
@@ -597,7 +621,7 @@ function clearGpsChoice() {
 }
 
 function requestCapture(action, { waited = false } = {}) {
-  const snapshot = noGps() ? undefined : manualFix || currentFix()
+  const snapshot = noGps() ? undefined : manualFix || captureFix()
   if (snapshot || timestampOnly || noGps()) {
     clearGpsChoice()
     action(snapshot)
@@ -612,13 +636,15 @@ function requestCapture(action, { waited = false } = {}) {
     clearTimeout(gpsWaitTimer)
     gpsWaitTimer = setTimeout(() => {
       $('shutter').classList.remove('waiting-gps')
-      if (pendingCapture === action) requestCapture(action, { waited: true })
+      if (pendingCapture !== action) return
+      if (!preciseMode() && !manualFix) { useLastKnownLocation(action); return }
+      requestCapture(action, { waited: true })
     }, 5000)
     return
   }
   $('shutter').classList.remove('waiting-gps')
   $('gpsHint').textContent = waiting
-    ? 'Finding GPS… the photo is taken as soon as your location is ready.'
+    ? (preciseMode() ? 'Finding a precise location… the photo is taken as soon as it is ready.' : 'Finding GPS… the photo is taken as soon as your location is ready.')
     : 'Enable location for the map, address, and coordinates, or continue with just the time.'
   $('captureWithLocation').textContent = waiting ? 'Cancel' : 'Enable location'
   $('captureWithLocation').dataset.action = waiting ? 'cancel' : 'enable'
@@ -702,13 +728,14 @@ function enableLocation() {
     // Keep the more accurate of a quick recent position and a fresh GPS reading.
     if (fix && fix.accuracy < coords.accuracy && timestamp - fix.timestamp < 10000) return
     fix = { lat: coords.latitude, lon: coords.longitude, timestamp, accuracy: coords.accuracy }
+    lastKnownFix = fix
     locationDenied = false
     if (coords.accuracy <= 100) document.documentElement.classList.remove('gps-slow')
     if (coords.accuracy > 100) setLocationStatus('Approximate GPS')
     else setLocationStatus('GPS ready', true)
     prefetchPlace(fix)
-    // The shutter was pressed while waiting for GPS: take that photo now.
-    if (pendingCapture) {
+    // The shutter was pressed while waiting for GPS: take that photo now (precise modes wait for a precise reading).
+    if (pendingCapture && (!preciseMode() || coords.accuracy <= preciseFix.maxAccuracyM)) {
       const action = pendingCapture
       clearGpsChoice()
       action(fix)
