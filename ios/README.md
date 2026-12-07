@@ -33,3 +33,14 @@ Camera, location, saving to Photos and deleting have only been compiled and smok
 ## Launch video
 
 See `ios/splash/README.md`: the app opens with a short native video (`LaunchSplashView.swift`) that the page dismisses when startup is done.
+
+## Real AdMob ads on the iPhone
+
+The build shows Google's test ads until the real IDs are set. They are not secrets (they sit inside the shipped app), but they stay out of the repository, like on Android.
+
+1. In AdMob: **Apps → Add app → iOS**. If it is not on the App Store yet, answer "No" and name it "GeoZiptag (iPhone)". Copy the **App ID** (`ca-app-pub-…~…`).
+2. In that app: **Ad units → Add ad unit → Banner**. Copy the **Ad unit ID** (`ca-app-pub-…/…`).
+3. In GitHub: repository **Settings → Secrets and variables → Actions → Variables**, add `ADMOB_IOS_APP_ID` and `ADMOB_IOS_BANNER_ID`.
+4. Run the "Build iOS app" workflow. Its log says "AdMob in this build: real IDs" (or "Google TEST IDs").
+5. Before the app is on the App Store, AdMob serves few or no ads, and only after the account is approved. Link the App Store listing in AdMob once it exists. Do not tap your own live ads; use a test device instead.
+6. App Store privacy answers must say the app uses advertising (see `docs/` or `android/play/PLAY-STORE.md` for the Android Data safety answers as a guide). The app does not ask for tracking permission, so iPhone ads are not personalised.

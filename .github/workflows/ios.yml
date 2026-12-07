@@ -33,6 +33,22 @@ jobs:
       - name: Stamp the built-in web version
         run: printf '%s\n%s\n' "$(( $(date -u +%s) / 60 ))" "$(date -u +%y.%m.%d-%H%M)" > ios/GeoZipTag/ota-version.txt
 
+      # Real AdMob IDs come from repository variables (Settings > Secrets and variables > Actions > Variables):
+      # ADMOB_IOS_APP_ID and ADMOB_IOS_BANNER_ID. Without both, Google's test IDs stay in and test ads are shown.
+      - name: Use the real AdMob IDs when they are set
+        env:
+          ADMOB_IOS_APP_ID: ${{ vars.ADMOB_IOS_APP_ID }}
+          ADMOB_IOS_BANNER_ID: ${{ vars.ADMOB_IOS_BANNER_ID }}
+        run: |
+          if [ -n "$ADMOB_IOS_APP_ID" ] && [ -n "$ADMOB_IOS_BANNER_ID" ]; then
+            [[ "$ADMOB_IOS_APP_ID" =~ ^ca-app-pub-[0-9]{16}~[0-9]{10}$ ]] || { echo "::error::ADMOB_IOS_APP_ID is not an AdMob app ID (ca-app-pub-...~...)"; exit 1; }
+            [[ "$ADMOB_IOS_BANNER_ID" =~ ^ca-app-pub-[0-9]{16}/[0-9]{10}$ ]] || { echo "::error::ADMOB_IOS_BANNER_ID is not an AdMob ad unit ID (ca-app-pub-.../...)"; exit 1; }
+            sed -i '' "s|ca-app-pub-3940256099942544~1458002511|$ADMOB_IOS_APP_ID|; s|ca-app-pub-3940256099942544/2934735716|$ADMOB_IOS_BANNER_ID|" ios/project.yml
+            echo "AdMob: real iPhone IDs set."
+          else
+            echo "AdMob: Google test IDs (the repository variables are not set)."
+          fi
+
       - name: Generate the Xcode project
         working-directory: ios
         run: xcodegen generate
@@ -50,6 +66,7 @@ jobs:
           minimum=$(cat ../android/ota-min-apk.txt)
           echo "App version $version, build $build (updates need build >= $minimum)"
           [ "$build" -ge "$minimum" ] || { echo "::error::iOS build number $build is below $minimum"; exit 1; }
+          if /usr/libexec/PlistBuddy -c "Print :GADApplicationIdentifier" "$plist" | grep -q "ca-app-pub-3940256099942544"; then echo "AdMob in this build: Google TEST IDs"; else echo "AdMob in this build: real IDs"; fi
           mkdir -p Payload
           cp -R build/device/Build/Products/Release-iphoneos/GeoZipTag.app Payload/
           zip -qr GeoZipTag-unsigned.ipa Payload
