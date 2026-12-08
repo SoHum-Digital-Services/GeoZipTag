@@ -6,7 +6,7 @@ Everything to copy into Play Console. The app is published by **SoHum Digital Se
 |---|---|
 | Package name (permanent) | `cc.sohum.geoziptag` |
 | Upload file | `GeoZipTag.aab`, built with `android/build-aab.sh` |
-| Version | 1.30 (version code 31, built with the real AdMob IDs) |
+| Version | 1.31 (version code 32, built with the real AdMob IDs) |
 | Privacy policy URL | https://sohum-digital-services.github.io/GeoZipTag/privacy.html |
 | Website | https://geoziptag.sohum.cc |
 | Icon (512 × 512) | `play-icon-512.png` |
@@ -53,8 +53,15 @@ Testing → **Internal testing** (or **Closed testing** for a Personal account) 
 
 - Play App Signing: keep **"Use Google-generated key"** (Google keeps the real signing key; ours is only the
   *upload key*, and Google can reset it if it is ever lost).
-- Upload `GeoZipTag.aab`. Release name: `1.27`. Release notes:
-  `Faster photo stamping on Android, group photos, sections and sub-sections, a choice of when attendance is sent to the team, photos taken live only, and a tour with demo people in Settings.`
+- Upload `GeoZipTag.aab`. Release name: `1.31`. Release notes (the live Play build before this was 1.28, so they cover 1.29 to 1.31):
+  ```
+  <en-IN>
+  • Sections are now yours: a new install starts with none, so add and name your own. Unused sample sections from earlier versions are removed; any you renamed or used stay.
+  • Satellite photos no longer wait long for GPS. Attendance, Group and QR photos still need a fresh, precise location.
+  • No more "Update ready" message right after installing. Updates now apply quietly the next time you open the app.
+  </en-IN>
+  ```
+  (Earlier release, 1.27: `Faster photo stamping on Android, group photos, sections and sub-sections, a choice of when attendance is sent to the team, photos taken live only, and a tour with demo people in Settings.`)
   (For the very first release use: `First release: GPS map stamps, photo attendance with employee IDs, video, and a shared team register.`)
 - Add testers (email list), save, **Review release → Start rollout**.
 
