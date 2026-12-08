@@ -191,8 +191,8 @@ test('E6b: if checking Pro throws, the banner stays as it is today', async () =>
   assert.deepEqual(calls.map(c => c[0]), ['show'], 'the banner shows')
 })
 
-test('E7: ENTITLEMENTS_LIVE is false as committed; with it false there is no network call, no Pro, and the Redeem row is hidden', async () => {
-  assert.match(cameraSource, /const ENTITLEMENTS_LIVE = false\b/, 'committed with the flag false')
+test('E7: ENTITLEMENTS_LIVE is on in this build; with it off there is no network call, no Pro, and the Redeem row is hidden', async () => {
+  assert.match(cameraSource, /const ENTITLEMENTS_LIVE = true\b/, 'committed with the flag on (the go-live pull request)')
   const html = readFileSync(join(root, 'web', 'index.html'), 'utf8')
   assert.match(html, /<section id="proGroup"[^>]*\bhidden\b/, 'the Redeem group starts hidden')
   assert.match(cameraSource, /if \(ENTITLEMENTS_LIVE\) \{\n  \$\('proGroup'\)\.hidden = false/, 'only shown when the flag is on')
