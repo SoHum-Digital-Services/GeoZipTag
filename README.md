@@ -8,8 +8,8 @@ video, and photo reports.
 
 | Platform | Version | Where it lives | Where to bump it |
 |---|---|---|---|
-| Android | **1.30** (version code 31) | `android/` | `android/app/build.gradle` (`versionName`, `versionCode`) |
-| iPhone | **1.25** (build 26) | `ios/` | `ios/project.yml` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`) |
+| Android | **1.31** (version code 32) | `android/` | `android/app/build.gradle` (`versionName`, `versionCode`) |
+| iPhone | **1.31** (build 32) | `ios/` | `ios/project.yml` (`MARKETING_VERSION`, `CURRENT_PROJECT_VERSION`) |
 | Web | dated automatically, e.g. `26.11.27-1650` | `web/` | nothing to bump: each publish is stamped with its date and time |
 
 Package / bundle ID on both phones: `cc.sohum.geoziptag`. The app shows its own version and its web version in
