@@ -119,6 +119,11 @@ If the owner changes any of these, follow the owner.
 - No real person, team, code or key anywhere in any frame or file.
 - The report is honest about what was not run.
 
-## Proof run (filled in when the clean-folder build finished)
+## Proof run (2026-12-08, clean folder)
 
-_See the end of this file after the build._
+From an empty `work/proof/` made by `new-video.sh`: `snap.js`, `capture-day.js` (89 screens, the register CSV with 9 rows
+and the right statuses), `sheet.js`, `assemble.js` (92 steps), `chapters.js` ("chapter rules satisfied", 10 chapters in
+4:31), then `build.sh`. Result: `proof-day.mp4` and `proof-day-telugu.mp4`, each **271.75 s, 8,153 frames, no PAGEERROR
+lines**, the same as the video made earlier by hand. Not run in the proof: `clips.js`, `vo-timeline.js` and `reel-vo.py`
+(they ran earlier from the same scripts, before these were moved into this folder and given relative paths); the voice
+has not been listened to; nothing was checked on a phone.
