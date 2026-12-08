@@ -1,0 +1,58 @@
+[
+ {
+  "name": "home",
+  "file": "shots/a0-home.png",
+  "tap": {
+   "x": 341.25,
+   "y": 574
+  }
+ },
+ {
+  "name": "cam-856",
+  "file": "shots/22-cam-856.png",
+  "tap": {
+   "x": 239.0703125,
+   "y": 639.015625
+  }
+ },
+ {
+  "name": "picker",
+  "file": "shots/23-picker.png",
+  "tap": {
+   "x": 195,
+   "y": 440.421875
+  }
+ },
+ {
+  "name": "picked",
+  "file": "shots/24-picked.png",
+  "tap": {
+   "x": 35,
+   "y": 262.46875
+  }
+ },
+ {
+  "name": "anita-in",
+  "file": "shots/25-anita-in.png",
+  "tap": {
+   "x": 194.984375,
+   "y": 771
+  }
+ },
+ {
+  "name": "anita-in-photo",
+  "file": "shots/26-anita-in-photo.png",
+  "tap": {
+   "x": 220.4453125,
+   "y": 803
+  }
+ },
+ {
+  "name": "share-sheet",
+  "file": "shots/27-share-sheet.png",
+  "tap": {
+   "x": 60,
+   "y": 687.4140625
+  }
+ }
+]

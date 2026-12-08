@@ -1,0 +1,34 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+html,body{margin:0;width:390px;height:844px;overflow:hidden;font-family:Roboto,"DejaVu Sans",sans-serif;color:#fff}
+body{background:radial-gradient(120% 70% at 20% 10%,#2f6f8f 0%,#163a5c 40%,#0b1d33 75%,#08121f 100%)}
+.status{display:flex;justify-content:space-between;padding:12px 22px 0;font-size:14px;font-weight:500}
+.clock{margin:58px 0 0 28px}
+.clock b{display:block;font:300 64px/1 Roboto,"DejaVu Sans",sans-serif;letter-spacing:-1px}
+.clock span{font-size:15px;opacity:.85}
+.grid{position:absolute;left:0;right:0;top:440px;display:grid;grid-template-columns:repeat(4,1fr);row-gap:26px;justify-items:center}
+.app{display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12px;width:80px;text-align:center}
+.app i{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:24px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.app img{width:58px;height:58px;border-radius:50%;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.dock{position:absolute;left:18px;right:18px;bottom:64px;height:76px;border-radius:38px;background:rgba(255,255,255,.14);display:flex;justify-content:space-around;align-items:center}
+.dock i{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:22px}
+.search{position:absolute;left:24px;right:24px;bottom:160px;height:46px;border-radius:23px;background:rgba(255,255,255,.88);color:#5f6368;display:flex;align-items:center;padding:0 18px;font-size:15px}
+.nav{position:absolute;bottom:14px;left:50%;width:120px;height:4px;margin-left:-60px;border-radius:2px;background:rgba(255,255,255,.8)}
+</style></head><body>
+<div class="status"><span>8:58</span><span>▲ ◢ ▮</span></div>
+<div class="clock"><b>8:58</b><span>Tuesday, 8 December</span></div>
+<div class="grid">
+  <div class="app"><i style="background:#f4b400">☀</i>Weather</div>
+  <div class="app"><i style="background:#4285f4">▦</i>Calendar</div>
+  <div class="app"><i style="background:#9334e6">▣</i>Gallery</div>
+  <div class="app"><i style="background:#5f6368">⚙</i>Settings</div>
+  <div class="app"><i style="background:#0f9d58">⧉</i>Files</div>
+  <div class="app"><i style="background:#e8710a">◷</i>Clock</div>
+  <div class="app"><i style="background:#d93025">✎</i>Notes</div>
+  <div class="app" id="gz"><img src="icon.png" alt="">GeoZiptag</div>
+</div>
+<div class="search">Search</div>
+<div class="dock"><i style="background:#1e8e3e">✆</i><i style="background:#1a73e8">✉</i><i style="background:#3c4043">◉</i><i style="background:#c5221f">▶</i></div>
+<div class="nav"></div>
+</body></html>

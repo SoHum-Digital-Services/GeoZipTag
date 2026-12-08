@@ -22,6 +22,7 @@ web/        The app itself (HTML, CSS, JavaScript, fonts, icons). The ONE copy, 
 android/    Android app: a native shell (camera, saving, sharing, ads, launch video) around web/.
 ios/        iPhone app: the same native shell in Swift around web/.
 tools/ota/  Signed wireless updates of web/ for the installed apps, and their tests.
+tools/video/ Makes the demo videos, Reels and YouTube video from the real app (handout for AI tools: tools/video/README.md).
 design/     Icon masters (design/app-icon/).
 .github/    Builds: the iPhone app (ios.yml) and the web site + wireless update (pages.yml).
 ```

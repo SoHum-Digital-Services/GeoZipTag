@@ -1,0 +1,6 @@
+const { chromium } = require('playwright'); const path = require('path'); const fs = require('fs')
+;(async () => { const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage()
+  await p.goto('file://' + path.join(__dirname, 'home.html')); await p.waitForTimeout(300); await p.screenshot({ path: 'shots/a0-home.png' })
+  const r = await p.locator('#gz img').boundingBox(); fs.writeFileSync('home-tap.json', JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2 }))
+  await p.goto('file://' + path.join(__dirname, 'splash-icon.html')); await p.waitForTimeout(300); await p.screenshot({ path: 'shots/a1-splash-icon.png' })
+  await b.close() })()

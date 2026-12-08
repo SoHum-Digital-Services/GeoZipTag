@@ -1,0 +1,6 @@
+const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path')
+;(async () => { const b = await chromium.launch(); const p = await b.newPage()
+  await p.goto('file://' + path.join(__dirname, 'scene.html'))
+  await p.evaluate(s => window.setup(s), JSON.parse(fs.readFileSync(path.join(__dirname, 'shots/steps.json'))))
+  const r = await p.evaluate(() => ({ total, segs: segs.map((s, k) => ({ kind: s.kind, name: s.kind === 'screen' ? steps[s.i].name : (segs[k + 1] && segs[k + 1].kind === 'screen' ? 'card-' + steps[segs[k + 1].i].name : (k ? 'outro' : 'intro')), from: s.from, to: s.to, press: s.tap ? +(s.holdEnd + MOVE).toFixed(3) : null, shutter: !!s.shutter })) }))
+  fs.writeFileSync('segs.json', JSON.stringify(r, null, 1)); console.log(r.segs.map(s => `${s.name}@${s.from.toFixed(2)}`).join(' ')); await b.close() })()

@@ -1,0 +1,211 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face{font-family:Inter;font-weight:100 900;src:local("Inter"),url(fonts/inter.woff2)}
+@font-face{font-family:"Noto Sans Telugu";font-weight:500;src:url(fonts/noto-sans-telugu-telugu-500-normal.woff2)}
+@font-face{font-family:"Noto Sans Telugu";font-weight:700;src:url(fonts/noto-sans-telugu-telugu-700-normal.woff2)}
+@font-face{font-family:"Noto Sans Telugu";font-weight:800;src:url(fonts/noto-sans-telugu-telugu-800-normal.woff2)}
+body.te #capbox b,body.te #capbox span,body.te #card h1,body.te #card p,body.te #card .tag,body.te #card small{font-family:Inter,"Noto Sans Telugu",sans-serif}
+body.te #capbox b{font-size:46px;line-height:1.35}
+body.te #capbox span{font-size:32px;line-height:1.45}
+body.te #card h1{font-size:76px;line-height:1.3}
+#capE{display:none;font:500 26px/1.3 Inter,sans-serif;color:#9fb0b6;margin-top:14px;border-top:1px solid rgba(255,255,255,.14);padding-top:12px}
+body.te #capE{display:block}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000;font-family:Inter,"DejaVu Sans",sans-serif}
+#bg{position:absolute;inset:-60px;background:url(bg.jpg) center 30%/cover;filter:blur(16px) brightness(.62) saturate(1.05)}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 55%,transparent 45%,rgba(0,0,0,.55) 100%)}
+#rig{position:absolute;left:0;top:0;width:1080px;height:1920px;transform-origin:540px 1100px}
+#phone{position:absolute;left:222px;top:430px;width:636px;height:1334px;border-radius:74px;background:linear-gradient(135deg,#2a2f33,#0b0d0f 40%,#1b1f22);box-shadow:0 40px 90px rgba(0,0,0,.6),inset 0 0 0 3px #3a4045}
+#screen{position:absolute;left:18px;top:18px;width:600px;height:1298px;border-radius:58px;overflow:hidden;background:#000}
+#screen img{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+#flash{position:absolute;inset:0;background:#fff;opacity:0}
+#trail{position:absolute;width:76px;border-radius:38px;background:linear-gradient(rgba(255,255,255,.42),rgba(255,255,255,.16));box-shadow:0 0 0 3px rgba(255,255,255,.55);opacity:0}
+#ripple{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:5px solid rgba(255,255,255,.9);background:rgba(255,255,255,.25);opacity:0}
+#cap{position:absolute;left:70px;right:70px;top:150px;min-height:200px;display:flex;align-items:center;justify-content:center}
+#capbox{background:rgba(12,15,17,.82);border-radius:30px;padding:30px 40px;color:#fff;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+#capbox b{display:block;font:800 50px/1.12 Inter,sans-serif;letter-spacing:-.01em}
+#capbox span{display:block;font:500 34px/1.3 Inter,sans-serif;color:#d6dde0;margin-top:10px}
+#card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,12,14,.9);color:#fff;text-align:center;opacity:0;padding:0 80px}
+#card h1{font:800 92px/1.04 Inter,sans-serif;margin:0;letter-spacing:-.02em}
+#card p{font:500 40px/1.35 Inter,sans-serif;color:#cfd6d9;margin:26px 0 0}
+#card .tag{margin-top:46px;font:700 34px/1 Inter,sans-serif;color:#1d0905;background:#f2634e;border-radius:40px;padding:22px 40px}
+#card small{position:absolute;bottom:90px;font:500 28px/1.3 Inter,sans-serif;color:#9aa4a8}
+#leftHand,#rightHand{position:absolute;left:0;top:0;overflow:visible}
+</style></head><body>
+<div id="bg"></div><div id="vig"></div>
+<div id="rig">
+  <svg id="leftHand" width="1080" height="1920" viewBox="0 0 1080 1920" aria-hidden="true">
+    <defs>
+      <linearGradient id="skinL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d79c74"/><stop offset="1" stop-color="#a86a45"/></linearGradient>
+      <linearGradient id="sleeve" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2b3d5c"/><stop offset="1" stop-color="#1c2a42"/></linearGradient>
+    </defs>
+    <!-- left wrist and sleeve coming from the bottom left, palm behind the phone -->
+    <path d="M60 1920 L190 1560 Q230 1470 330 1470 L470 1500 L420 1920 Z" fill="url(#sleeve)"/>
+    <path d="M200 1600 Q215 1520 300 1500 L440 1520 Q470 1640 430 1760 L250 1790 Q190 1720 200 1600 Z" fill="url(#skinL)"/>
+    <!-- thumb resting on the left edge of the phone -->
+    <path d="M232 1500 Q205 1420 214 1330 Q220 1290 252 1296 Q280 1302 282 1350 L292 1500 Z" fill="url(#skinL)"/>
+    <path d="M218 1336 Q222 1302 248 1306 Q268 1310 270 1340 Q246 1350 218 1336 Z" fill="#efc3a3" opacity=".7"/>
+  </svg>
+  <div id="phone"><div id="screen"><div id="flash"></div><div id="ripple"></div><div id="trail"></div></div></div>
+  <svg id="leftFingers" width="1080" height="1920" viewBox="0 0 1080 1920" style="position:absolute;left:0;top:0" aria-hidden="true">
+    <!-- fingertips wrapping round the right edge of the phone -->
+    <g fill="url(#skinL)">
+      <rect x="836" y="1180" width="54" height="96" rx="27"/>
+      <rect x="842" y="1300" width="54" height="100" rx="27"/>
+      <rect x="838" y="1424" width="52" height="96" rx="26"/>
+      <rect x="826" y="1544" width="50" height="86" rx="25"/>
+    </g>
+  </svg>
+  <svg id="rightHand" width="1080" height="1920" viewBox="0 0 1080 1920" aria-hidden="true">
+    <defs>
+      <linearGradient id="skinR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e2a982"/><stop offset=".6" stop-color="#c98a62"/><stop offset="1" stop-color="#a66843"/></linearGradient>
+      <filter id="soft"><feGaussianBlur stdDeviation="14"/></filter>
+    </defs>
+    <ellipse id="shadow" cx="0" cy="0" rx="70" ry="40" fill="#000" opacity=".28" filter="url(#soft)"/>
+    <g id="hand">
+      <!-- the hand is drawn with the fingertip at 0,0 and the arm running down to the lower right -->
+      <path d="M150 560 L300 1300 L640 1300 L470 520 Z" fill="url(#sleeve)"/>
+      <path d="M128 520 L470 500 L500 600 L170 640 Z" fill="#162236"/>
+      <path d="M-10 250 Q-60 300 -40 380 Q-10 470 90 520 L330 520 Q420 470 420 360 Q420 260 330 220 L150 210 Z" fill="url(#skinR)"/>
+      <!-- curled middle, ring and little fingers -->
+      <path d="M140 230 Q200 200 260 230 Q290 280 250 320 Q190 340 150 300 Z" fill="#c98a62"/>
+      <path d="M230 245 Q290 220 345 255 Q368 305 325 340 Q270 350 240 310 Z" fill="#c07f58"/>
+      <path d="M310 275 Q362 262 398 300 Q408 345 370 368 Q330 372 312 336 Z" fill="#b5754f"/>
+      <!-- thumb lying across the curled fingers -->
+      <path d="M-30 330 Q40 300 150 330 Q190 350 170 380 Q90 395 -20 380 Z" fill="#d8a07a"/>
+      <!-- the pointing index finger -->
+      <rect x="-34" y="-6" width="68" height="300" rx="34" fill="url(#skinR)"/>
+      <rect x="-22" y="4" width="44" height="58" rx="20" fill="#f1cdb3" opacity=".85"/>
+      <path d="M-24 120 Q0 128 24 120 M-26 210 Q0 220 26 210" stroke="#a46a46" stroke-width="3" fill="none" opacity=".55"/>
+    </g>
+  </svg>
+</div>
+<div id="cap"><div id="capbox"><b id="capT"></b><span id="capS"></span><i id="capE" style="font-style:normal"></i></div></div>
+<div id="card"><h1 id="cardT"></h1><p id="cardP"></p><div class="tag" id="cardTag"></div><small id="cardSmall"></small></div>
+<script src="caps.js"></script>
+<script>
+const SX = 600 / 390, SCREEN = { x: 222 + 18, y: 430 + 18 }
+const ease = (u) => u < .5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2
+const lerp = (a, b, u) => a + (b - a) * u
+let steps = [], segs = [], total = 0
+const IDLE = { x: 930, y: 1880 }   // the hand rests low at the bottom right, mostly out of view
+function toScene(tap) { return { x: SCREEN.x + tap.x * SX, y: SCREEN.y + tap.y * SX } }
+const TE = location.hash === '#te'
+if (TE) document.body.classList.add('te')
+let captions = [], captionsTe = []
+const MOVE = .75, PRESS = .3, SWIPE = .5
+const OUTRO = TE ? { title: 'GeoZiptag', text: 'Click. Tag. Share.\nమీ టీమ్ కోసం ఫోటో అటెండెన్స్', tag: 'Google Play లో పొందండి', small: 'geoziptag.sohum.cc · SoHum Digital Services' }
+  : { title: 'GeoZiptag', text: 'Click. Tag. Share.\nPhoto attendance for your team', tag: 'Get it on Google Play', small: 'geoziptag.sohum.cc · by SoHum Digital Services' }
+function build() {
+  captions = steps.map(s => [(CAP[s.name] || [])[1] || '', (CAP[s.name] || [])[2] || ''])
+  captionsTe = steps.map(s => [(CAP[s.name] || [])[3] || '', (CAP[s.name] || [])[4] || ''])
+  let t = 0
+  steps.forEach((s, i) => {
+    const ch = CHAPTER[s.name]
+    if (ch) { const big = s.name === 'fresh' || s.name === 'settings-2'; const d = big ? 2.4 : 1.5
+      segs.push({ kind: 'card', from: t, to: t + d, title: TE ? ch[2] : ch[0], text: TE ? ch[3] : ch[1], tag: '', small: '' }); t += d }
+    const hold = (CAP[s.name] || [2])[0]
+    const press = s.swipe ? SWIPE : PRESS
+    const sv = s.swipe ? { x: Math.sign(s.swipe.to.x - s.swipe.from.x), y: Math.sign(s.swipe.to.y - s.swipe.from.y) } : { x: 0, y: 0 }
+    const reach = sv.x ? 70 : 36
+    const prevHold = steps[i - 1] && steps[i - 1].hold
+    const g = s.tap || (s.hold && s.hold.at) || (prevHold && prevHold.at) || (s.swipe && { x: s.swipe.from.x - sv.x * reach, y: s.swipe.from.y - sv.y * reach })
+    const seg = { kind: 'screen', i, from: t, holdEnd: t + hold, press, to: t + hold + (g && !prevHold ? MOVE + press : 0), tap: g && toScene(g), held: !!prevHold, holdStart: !!s.hold, swipeTo: s.swipe && toScene({ x: s.swipe.from.x + sv.x * reach, y: s.swipe.from.y + sv.y * reach }), shutter: SHUTTER.includes(s.name) }
+    segs.push(seg); t = seg.to
+  })
+  segs.push({ kind: 'card', from: t, to: t + 3.6, ...OUTRO }); t += 3.6
+  total = t
+}
+const imgs = []
+window.setup = async (data) => {
+  steps = data
+  const screen = document.getElementById('screen')
+  for (const s of steps) {
+    if (s.seq) { const list = []; for (let k = 1; k <= s.seq.count; k++) { const im = new Image(); im.src = `shots/${s.seq.dir}/${String(k).padStart(3, '0')}.jpg`; screen.insertBefore(im, document.getElementById('flash')); list.push(im) } imgs.push(list) }
+    else { const im = new Image(); im.src = 'shots/' + s.file.split('/').pop(); screen.insertBefore(im, document.getElementById('flash')); imgs.push(im) }
+  }
+  await Promise.all(imgs.flat().map(im => im.decode()))
+  build(); return total
+}
+let lastPos = { ...IDLE }
+function handAt(t) {
+  // where the fingertip is at time t: idle, moving to a target, pressing, or moving back after the last tap
+  let pos = { ...IDLE }, press = 0
+  for (let k = 0; k < segs.length; k++) {
+    const s = segs[k]
+    if (t < s.from) break
+    if (s.kind !== 'screen') { pos = { ...IDLE }; continue }
+    const prev = segs.slice(0, k).reverse().find(x => x.kind === 'screen')
+    const start = prev && prev.tap && segs[k - 1] === prev ? (prev.swipeTo || prev.tap) : IDLE
+    if (s.held) { pos = { ...s.tap }; press = 1; continue }
+    if (!s.tap) { const u = ease(Math.min(1, (t - s.from) / .9)); pos = { x: lerp(start.x, IDLE.x, u), y: lerp(start.y, IDLE.y, u) }; continue }
+    if (t < s.holdEnd) { const u = ease(Math.min(1, (t - s.from) / .9)); pos = { x: lerp(start.x, IDLE.x * .55 + s.tap.x * .45, u), y: lerp(start.y, 1700, u) } }
+    else if (t < s.holdEnd + MOVE) { const u = ease((t - s.holdEnd) / MOVE); const from = { x: lerp(start.x, IDLE.x * .55 + s.tap.x * .45, 1), y: 1700 }; pos = { x: lerp(from.x, s.tap.x, u), y: lerp(from.y, s.tap.y, u) } }
+    else if (s.held) { pos = { ...s.tap }; press = 1 }
+    else if (s.holdStart) { pos = { ...s.tap }; press = Math.min(1, (t - s.holdEnd - MOVE) / PRESS) }
+    else if (s.swipeTo) { const v = Math.min(1, (t - s.holdEnd - MOVE) / s.press); const u = ease(Math.min(1, Math.max(0, (v - .15) / .75))); pos = { x: lerp(s.tap.x, s.swipeTo.x, u), y: lerp(s.tap.y, s.swipeTo.y, u) }; press = Math.min(1, v * 6, (1 - v) * 6 + .0) }
+    else { pos = { ...s.tap }; press = Math.sin(Math.min(1, (t - s.holdEnd - MOVE) / PRESS) * Math.PI) }
+  }
+  return { pos, press }
+}
+window.render = (t) => {
+  const seg = segs.find(s => t >= s.from && t < s.to) || segs[segs.length - 1]
+  const card = document.getElementById('card'), cap = document.getElementById('cap')
+  if (seg.kind === 'card') {
+    const u = Math.min(1, (t - seg.from) / .35, (seg.to - t) / .35)
+    card.style.opacity = u
+    document.getElementById('cardT').textContent = seg.title
+    document.getElementById('cardP').innerText = seg.text
+    document.getElementById('cardTag').textContent = seg.tag
+    document.getElementById('cardTag').style.display = seg.tag ? '' : 'none'
+    document.getElementById('cardSmall').textContent = seg.small
+  } else card.style.opacity = 0
+  // the screen shown: the last screen segment that has started
+  const cur = segs.filter(s => s.kind === 'screen' && t >= s.from).pop() || segs.find(s => s.kind === 'screen')
+  imgs.forEach((im, j) => {
+    if (Array.isArray(im)) { const k = j === cur.i ? Math.min(im.length - 1, Math.floor((t - cur.from) * steps[j].seq.fps)) : -1; im.forEach((f, n) => { f.style.opacity = n === k ? 1 : 0 }) }
+    else im.style.opacity = j === cur.i ? 1 : 0
+  })
+  const [en] = captions[cur.i] || ['']
+  const [ct, cs] = (TE ? captionsTe : captions)[cur.i] || ['', '']
+  document.getElementById('capE').textContent = TE && en !== ct ? en : ''
+  document.getElementById('capE').style.display = TE && en !== ct ? '' : 'none'
+  document.getElementById('capT').textContent = ct
+  document.getElementById('capS').textContent = cs
+  document.getElementById('capS').style.display = cs ? '' : 'none'
+  const cu = Math.min(1, (t - cur.from) / .3)
+  cap.style.opacity = seg.kind === 'card' || !ct ? 0 : cu
+  cap.style.transform = `translateY(${(1 - cu) * 16}px)`
+  // shutter flash right after the shutter press ends
+  const flash = document.getElementById('flash')
+  const prevShutter = segs.filter(s => s.kind === 'screen' && s.shutter && t >= s.to).pop()
+  const ft = prevShutter ? t - prevShutter.to : 9
+  flash.style.opacity = ft < .25 ? (1 - ft / .25) * .9 : 0
+  // the hand
+  const { pos, press } = handAt(t)
+  const hand = document.getElementById('hand'), shadow = document.getElementById('shadow')
+  const angle = -24 + (pos.x - 540) * .012
+  hand.setAttribute('transform', `translate(${pos.x} ${pos.y + press * 6}) rotate(${angle}) scale(${1 - press * .03})`)
+  shadow.setAttribute('cx', pos.x + 30 - press * 18); shadow.setAttribute('cy', pos.y + 40 - press * 22)
+  shadow.setAttribute('opacity', .18 + press * .2)
+  // a ripple where the finger touches the glass
+  const ripple = document.getElementById('ripple')
+  const trail = document.getElementById('trail')
+  const sw = segs.filter(x => x.kind === 'screen' && x.swipeTo && t >= x.holdEnd + MOVE && t < x.to + .4).pop()
+  if (sw) {
+    const { pos: fp } = handAt(Math.min(t, sw.to - .001))
+    const x0 = Math.min(sw.tap.x, fp.x), x1 = Math.max(sw.tap.x, fp.x), y0 = Math.min(sw.tap.y, fp.y), y1 = Math.max(sw.tap.y, fp.y)
+    trail.style.left = (x0 - SCREEN.x - 38) + 'px'; trail.style.top = (y0 - SCREEN.y - 38) + 'px'; trail.style.height = (y1 - y0 + 76) + 'px'; trail.style.width = (x1 - x0 + 76) + 'px'
+    trail.style.opacity = t < sw.to ? .95 : Math.max(0, 1 - (t - sw.to) / .4)
+  } else trail.style.opacity = 0
+  const tapping = cur.tap && !cur.swipeTo && !cur.held && t >= cur.holdEnd + MOVE && t < cur.to + .35
+  if (tapping) {
+    const u = (t - cur.holdEnd - MOVE) / (cur.press + .35)
+    ripple.style.left = (cur.tap.x - SCREEN.x) + 'px'; ripple.style.top = (cur.tap.y - SCREEN.y) + 'px'
+    ripple.style.opacity = Math.max(0, 1 - u); ripple.style.transform = `scale(${.4 + u * .9})`
+  } else ripple.style.opacity = 0
+  // a slow, small sway of the held phone, like a real hand
+  document.getElementById('rig').style.transform = `rotate(${-2 + Math.sin(t * .7) * .5}deg) translateY(${Math.sin(t * .9) * 5}px)`
+}
+</script>
+</body></html>
