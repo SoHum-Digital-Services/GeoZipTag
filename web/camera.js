@@ -2809,7 +2809,7 @@ function suggestedLog(id) {
   return last && new Date(last.time).toDateString() === now.toDateString() && last.action === 'in' ? 'out' : 'in'
 }
 const logWord = (action) => action === 'weekoff' ? 'Week off' : action === 'out' ? 'Log out' : 'Log in'
-// The section line shown on a group card: "Temple Staff › Kitchen" when everyone shares it, else nothing.
+// The section line shown on a group card: "Office Staff › Accounts" when everyone shares it, else nothing.
 function groupSectionLabel(people) {
   const first = people[0], section = sectionOf(first)
   if (!section || people.some(person => sectionOf(person) !== section)) return ''
@@ -3286,17 +3286,24 @@ for (const button of $('sourceChoice').querySelectorAll('[data-source]')) {
   })
 }
 
-// Sections: the departments or registers of one institution (for example Regular, Temple and Outsourcing staff).
-// Names are editable and sections can be added or deleted; an employee belongs to one section or to none.
+// Sections: the departments or registers of one institution (for example Office and Field staff), named by the user.
+// A new install starts with none; sections can be added, renamed or deleted; an employee belongs to one section or to none.
 const sectionKey = 'geoziptagSections'
-const DEFAULT_SECTIONS = [{ id: 'regular', name: 'Regular Staff' }, { id: 'temple', name: 'Temple Staff' }, { id: 'outsourcing', name: 'Outsourcing Staff' }]
 let sections = loadJson(sectionKey, null)
 const saveSections = () => { try { localStorage.setItem(sectionKey, JSON.stringify(sections)) } catch {} }
-if (!Array.isArray(sections)) { sections = DEFAULT_SECTIONS.map(item => ({ ...item })); saveSections() }
+if (!Array.isArray(sections)) { sections = []; saveSections() }
+{
+  // Versions up to 1.30 added three sample sections on first run. Each one that is still untouched and unused
+  // (its sample name, no sub-sections, nobody in it, no register rows) is dropped; one that was renamed or used stays.
+  const samples = { regular: 'Regular Staff', temple: 'Temple Staff', outsourcing: 'Outsourcing Staff' }
+  const used = new Set([...(employees.list || []).map(entry => entry.section), ...register.map(row => row.section)])
+  const kept = sections.filter(item => !(samples[item.id] === item.name && !item.subs?.length && !used.has(item.id)))
+  if (kept.length !== sections.length) { sections = kept; saveSections() }
+}
 const sectionName = (id) => sections.find(item => item.id === id)?.name || ''
 const sectionOf = (entry) => entry && sections.some(item => item.id === entry.section) ? entry.section : ''   // '' = Unassigned
 const rowSection = (row) => sections.some(item => item.id === row.section) ? row.section : ''
-// One level of sub-sections under a section (for example Temple Staff > Kitchen). Each section may carry `subs: [{id, name}]`.
+// One level of sub-sections under a section (for example Office Staff > Accounts). Each section may carry `subs: [{id, name}]`.
 const subsOf = (sectionId) => sections.find(item => item.id === sectionId)?.subs || []
 const subOf = (entry) => { const section = sectionOf(entry); return section && subsOf(section).some(item => item.id === entry.sub) ? entry.sub : '' }
 const rowSub = (row) => { const section = rowSection(row); return section && subsOf(section).some(item => item.id === row.sub) ? row.sub : '' }
