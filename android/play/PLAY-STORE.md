@@ -53,12 +53,11 @@ Testing → **Internal testing** (or **Closed testing** for a Personal account) 
 
 - Play App Signing: keep **"Use Google-generated key"** (Google keeps the real signing key; ours is only the
   *upload key*, and Google can reset it if it is ever lost).
-- Upload `GeoZipTag.aab`. Release name: `1.31`. Release notes (the live Play build before this was 1.28, so they cover 1.29 to 1.31):
+- Upload `GeoZipTag.aab`. Release name: `1.31`. Release notes (the Production release before this was 1.29, code 30, so they cover 1.30 and 1.31):
   ```
   <en-IN>
   • Sections are now yours: a new install starts with none, so add and name your own. Unused sample sections from earlier versions are removed; any you renamed or used stay.
   • Satellite photos no longer wait long for GPS. Attendance, Group and QR photos still need a fresh, precise location.
-  • No more "Update ready" message right after installing. Updates now apply quietly the next time you open the app.
   </en-IN>
   ```
   (Earlier release, 1.27: `Faster photo stamping on Android, group photos, sections and sub-sections, a choice of when attendance is sent to the team, photos taken live only, and a tour with demo people in Settings.`)
