@@ -12,6 +12,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
     class Fake extends Real { constructor(...a) { if (a.length) super(...a); else super(window.__now ?? Real.now()) } static now() { return window.__now ?? Real.now() } }
     window.Date = Fake; window.__Real = Real
     localStorage.setItem('geostampPreferences', JSON.stringify({ template: 'attendance', reviewAfter: false }))
+    localStorage.setItem('geoziptagSections', JSON.stringify([{ id: 'regular', name: 'Regular Staff', subs: [] }, { id: 'temple', name: 'Temple Staff', subs: [] }, { id: 'outsourcing', name: 'Outsourcing Staff', subs: [] }]))   // made by the user (a new install has none)
     localStorage.setItem('geoziptagShifts', JSON.stringify([{id:'sm',name:'Morning',start:'05:00',end:'13:00',days:[1,2,3,4,5,6]},{id:'sa',name:'Afternoon',start:'15:00',end:'20:00'},{id:'sn',name:'Night',start:'21:00',end:'05:00'}]))
     localStorage.setItem('geoziptagEmployees', JSON.stringify({ me: 'ENDWEMP003', list: [
       { id: 'EMP001', name: '' },
@@ -44,7 +45,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
   const rowsText = () => p.evaluate(() => [...document.querySelectorAll('#hubEmpList .emp-id')].map(e => e.textContent))
   await openHub()
   let sc = await secs()
-  ok('three default sections: Regular Staff, Temple Staff, Outsourcing Staff', sc.map(x => x.name).join('|') === 'Regular Staff|Temple Staff|Outsourcing Staff', JSON.stringify(sc))
+  ok('the three sections made by the user are listed', sc.map(x => x.name).join('|') === 'Regular Staff|Temple Staff|Outsourcing Staff', JSON.stringify(sc))
   ok('Employees are grouped under section headings', await p.evaluate(() => [...document.querySelectorAll('#hubEmpList .hub-section span')].map(e => e.textContent).join('|')) === 'Regular Staff|Temple Staff|Outsourcing Staff|Unassigned')
   // filter by a section
   await p.evaluate(() => [...document.querySelectorAll('#hubSections .sec-chip')].find(b => b.textContent.startsWith('Temple')).click()); await sleep(400)
