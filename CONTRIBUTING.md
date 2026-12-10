@@ -29,7 +29,7 @@ Edit `web/` only. Android and the iPhone bundle that same folder when they are b
 |---|---|---|
 | Only files in `web/` | Wireless update after merge to `main` (applies on the next app start) | none |
 | `web/` that calls a **new** phone-bridge method, or anything in `android/` or `ios/` | A new store build | Bump the version in both apps if you release them; raise `android/ota-min-apk.txt` so older apps keep their old screens until updated |
-| The list of files the apps accept (a new `.js` file, new asset type) | A new store build for both phones | See `docs/ARCHITECTURE.md` section 8: the list is in four places |
+| The list of files the apps accept (a new `.js` file, new asset type) | A new store build for both phones | See `docs/ARCHITECTURE.md` section 9: the list is in four places |
 
 When the web code calls a bridge method that older apps do not have, check for it first
 (`typeof android.x === 'function'`) so the page still works on an older install.
@@ -93,7 +93,7 @@ These are not optional.
 
 | Question | File |
 |---|---|
-| Where is X in the code? How do the pieces talk? | `docs/ARCHITECTURE.md` |
+| Where is X in the code? How do the pieces talk? | `docs/ARCHITECTURE.md` (it has recipes for common changes) |
 | How do updates reach phones? | `tools/ota/README.md` |
 | How do I build or publish Android? | `android/README.md`, `android/play/PLAY-STORE.md` |
 | How do I build or sign the iPhone app? | `ios/README.md` |
