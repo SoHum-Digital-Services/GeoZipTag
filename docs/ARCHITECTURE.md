@@ -1,0 +1,145 @@
+# GeoZiptag architecture
+
+A guide for the next person who has to change this app. It says where things are, how the pieces talk to each
+other, and what is risky to touch. It does not repeat the root `README.md` (versions, branches, building) or
+`tools/ota/README.md` (wireless updates); read those first.
+
+Status of this document: **draft, written from reading the code, not from running it.** Line numbers are
+approximate and drift as the file changes; search for the function name instead. Anything marked *(not checked)*
+was not looked at.
+
+## 1. The shape of the app
+
+```
+ browser / Android WebView / iPhone WebView
+        |
+        |  loads web/index.html  ->  web/camera.js (ES module)  +  web/style.css
+        |
+        +-- the phone shell (android/, ios/) adds what a web page cannot do:
+        |   camera hardware, saving to the gallery, sharing, ads, haptics, launch video.
+        |   The page calls it through a bridge object (section 4).
+        |
+        +-- online services the page calls directly (section 5):
+            satellite map tiles, address lookups, the Team register (Supabase).
+```
+
+- There is **one copy of the app**, `web/`. Android bundles it into the APK, iPhone adds it as a folder, and the
+  browser site and the wireless update are published from it. Never edit a copy.
+- `web/camera.js` is about 6,400 lines and holds almost all the app logic. It is a single ES module (it is loaded
+  with `<script type="module">` and imports `vendor/qrcode.mjs`), but it has no other imports or exports: every
+  function and variable lives in one shared scope.
+- `web/index.html` holds all the screens and sheets as markup. `camera.js` finds them by id (`$('id')`) and shows,
+  hides and fills them. There is no framework and no build step.
+
+## 2. Where things are in `camera.js`
+
+Search for the function name. Ranges are approximate; the file has no section markers for the first 1,800 lines,
+so the names below are the ones to look for.
+
+| Area | About lines | Start here | What it does |
+|---|---|---|---|
+| Setup and shared state | 1-250 | `$`, `preferences`, `formatsFor`, `placeTimeZone`, `rememberPlace` | The `$` helper, the ~75 top-level `let` variables that everything shares, time-zone lookup, the remembered last place, the early preview. |
+| Camera: native and live | 250-520 | `openNativeCamera`, `startCamera`, `startLiveCamera`, `stopCamera` | Starting and stopping the phone camera (the iPhone shell draws its own preview behind the page) and the browser camera stream. |
+| Location | 500-800 | `currentFix`, `captureFix`, `freshFix`, `enableLocation`, `loadSatelliteMap` | Getting the position (phone GPS, see section 6) and loading the satellite map tile. |
+| Address and place name | 800-1120 | `lookup`, `nominatimAddress`, `photonAddress`, `mergeAddresses`, `localAreaName`, `fullAddress` | Turning coordinates into the address lines shown on the stamp, with fallbacks between services. |
+| Drawing the stamp | 1120-1510 | `drawStamp` | Paints the stamp (map, address, time, style) onto the photo canvas. The most visual code in the app. |
+| Live camera controls | 1510-1900 | `setZoom`, `applyHardwareSetting`, `setFlashButton`, `showExposureControl` | Zoom, flash, exposure, grid, the bottom bar. |
+| Photo history and review | 1900-2120 | `rememberPhoto`, `restorePhotos`, `showThumbnail`, `showReview` | The last photos, the thumbnail, the review screen. |
+| Pro (entitlement) | 2121-2410 | `loadEntitlement`, `verifyEnvelope`, `redeemEntitlementCode`, `adFree`, `syncAd` | Whether this install is Pro, the signed entitlement it checks, the Redeem code sheet, and the banner ad (apps only). |
+| Photo view gestures | 2410-2770 | `deleteEntry`, `closePhotoView`, `takeLivePhoto`, `capture` | Delete, swipe down to close, swipe sideways to browse, and the capture itself (countdown, shutter). |
+| Attendance: logging in and out | 2770-3190 | `recordAttendance`, `renderPickerLists`, `prepareEmployeePicker`, `showLogChoice` | Employee IDs, Log in / Log out on the stamp, the single and group pickers, undo. |
+| Employees, shifts, rotation | 3190-3720 | `shiftInstance`, `attendanceStatus`, `openEmpEdit`, `openShiftEdit`, `fillRotation` | The shift rules (LATE, EARLY, WEEK OFF), rotating shifts, the employee and shift editors. |
+| The Attendance area (hub) | 3720-4320 | `renderHub`, `openHub`, `renderHubEmployees`, `renameSection`, `toCsv`, `exportCsv` | Employees, Shifts, Register and Team screens, sections and sub-sections, CSV export, the local register. |
+| Team register (online) | 4320-4640 | `teamCall`, `queueForTeam`, `syncTeam`, `loadTeamRegister`, `renderTeamRegister` | Joining a team with a code, a manager PIN, sending entries, the offline queue. Talks to Supabase. |
+| Photo / Video modes | 4640-4830 | `setMode`, `toggleRecording`, `startRecording`, `sendVideo` | Switching mode and recording video through the phone shell. |
+| Camera settings and export | 4830-5430 | `setCameraPanel`, `exportJpeg`, `sharePhoto`, `savePreferences`, `startTour` | The settings tray, saving and sharing a JPEG, preferences, and the demo tour. `window.geoziptagDemo` (about line 5086) is the test and video hook. |
+| Stamp style pills, manual location | 5430-5660 | `centerStylePill`, `readManualFix`, `paintPin` | The style pills above the shutter and the manual pin. |
+| PDF report | 5660-5990 | `loadReportAssets`, `mapsQrDataUrl`, `reportElement` | Building the photo report. |
+| Startup gate | 5990-6350 | `startupStatus`, `releaseLaunch`, `renderLiveStamp`, `cardGesture`, `layoutFrame` | Checks before the launch cover lifts, the live stamp card, its swipes and the log tile flip, screen layout. |
+| App updates | 6350-end | search `checkForUpdates` | The Settings rows for wireless updates (Android and iPhone), and `otaConfirm` at the end. |
+
+The only section markers in the file are `// ----` comment lines; `grep -n "^// ----" web/camera.js` lists them.
+
+## 3. State and storage
+
+State is plain top-level variables in `camera.js`. The ones that matter: `preferences` (all user settings, one
+object), `lastPhoto`, `pendingCapture`, `captureMode`, `facing`, and the employee, shift, section and attendance
+lists (loaded with `loadJson`, saved with `saveEmployees` / `persistEmployees`).
+
+Saved on the phone (`localStorage` keys, all prefixed `geoziptag`):
+
+| Key | Holds |
+|---|---|
+| `Employees`, `Shifts`, `Sections`, `Passports` | The people, shift definitions, sections, ID photos. |
+| `Attendance` | The local register. |
+| `Team`, `TeamQueue` | The joined team and entries waiting to send. |
+| `Entitlement`, `Redeemed`, `InstallId` | Pro state and the anonymous install id. |
+| `LastPlace`, `ReportLogo`, `WheelSection`, `EncodeSpeed`, `PhoneSpeed` | Small conveniences and speed measurements. |
+
+Personal and attendance data is sensitive. The rules in `docs/` (privacy) apply: do not add new personal-data
+collection or upload without the owner deciding.
+
+## 4. The phone-shell bridge
+
+On Android the shell exposes an `android` object to the page; `camera.js` calls it with `android.<method>(...)`.
+Methods used today: `cameraStart`, `preparePhoneCamera`, `composePhoto`, `exportPhoto`, `exportText`, `deletePhoto`,
+`videoBegin`, `videoChunk`, `videoEnd`, `reverseGeocode`, `hasLocationAccess`, `haptic`, `setVolumeShutter`,
+`openSettings`, `adShow`, `launchReady`, `launchProblem`, `updateInfo`, `setUpdateChannel`, `checkForUpdates`,
+`applyUpdate`, `otaConfirm`. The Android side is in `android/app/src/main/java/com/geostampcam/mobile/`
+(`MainActivity.java`). The iPhone shell does the same in Swift under `ios/`; its bridge was *(not checked)*.
+
+Rule: **a new bridge method is native code.** Old installed apps do not have it, so the web code must check for it
+(`typeof android.x === 'function'`) and `android/ota-min-apk.txt` must be raised so older apps stay on the previous
+web version (see `tools/ota/README.md`).
+
+## 5. Outside services
+
+| Service | Used for | Where |
+|---|---|---|
+| Esri (ArcGIS) tiles | The satellite map on stamps | `loadSatelliteMap` |
+| OpenStreetMap Nominatim, Photon | Address from coordinates | `nominatimAddress`, `photonAddress` |
+| Google Maps links only | "Open in Maps" and the QR location | plain URLs, no API key |
+| Supabase | The Team register (functions `geoziptag_create_team`, `geoziptag_join`, `geoziptag_list`, `geoziptag_submit`) | `teamCall`; server code in `supabase/` |
+
+Without internet the coordinates and time are still stamped, but the address and map may be missing *(not
+re-tested offline)*. Android's Content-Security-Policy in `MainActivity.java` lists the hosts the page may call:
+a new service must be added there too (native change).
+
+## 6. Location
+
+The position itself comes from the phone: Android's `LocationManager` (GPS and network providers) in the shell,
+and the browser's `navigator.geolocation` in the web page. It is not sent to a third party to be located.
+
+## 7. How to change things safely
+
+- **Run the tests before and after.** `tools/browser-tests/run.sh` drives `web/` in Chromium with a faked camera,
+  location and bridge (24 suites). Needs Node, Playwright and Python 3. Last full run: 24 suites, 0 fails
+  (2026-11). `bash tools/ota/test/run.sh` tests the update path.
+- **No test covers** real phones, the real Android and iPhone web views, or real stamping times.
+- **Never run a test against the live Supabase project.** The Team register calls are mocked in the browser tests
+  and in `tools/video`.
+- **Web-only change** (anything in `web/`): merging to `main` publishes it as a wireless update; phones apply it on
+  the next start. **Native change** (`android/`, `ios/`): needs a new store build.
+- **Demo and video hooks:** `window.geoziptagDemo` (`begin`, `load`, `setClock`, `photo`, `settle`, `end`) keeps
+  everything in memory. Do not remove it: the browser tests and `tools/video` use it.
+
+## 8. Splitting `camera.js`: what blocks it today
+
+Splitting the file into one file per area would make it much easier to read. Two things must be solved first.
+
+1. **The update allow-list.** Phones only accept a fixed list of web files: `index.html`, `style.css`,
+   `camera.js`, the manifest, `vendor/...` and the assets. The list is repeated in four places that must match:
+   `tools/ota/publish.mjs` (`allowed`), `android/app/src/main/java/com/geostampcam/mobile/OtaUpdater.java`
+   (`WEB_PATH`), `ios/GeoZipTag/OtaUpdater.swift` (`webPath`), and the `bundleWebApp` task in
+   `android/app/build.gradle` (`include`). From reading the code (not tested), an update that lists a new `.js` file
+   is rejected as invalid by the phone, which would then stay on its old version. The two `OtaUpdater` files are native: widening
+   them needs a new Android build and a new iPhone build, and `android/ota-min-apk.txt` (and the iPhone's
+   minimum build) must be raised so older apps never receive split files. Each phone build bundles the whole `web/`
+   folder, so a split app should work inside a new build (not tested).
+2. **Shared state.** The ~75 top-level `let` variables are used across areas. Pieces cannot simply be cut out;
+   shared values need one small `state` module that the others import. The cleanest first cut is the code that
+   uses little shared state: the PDF report, the Pro/entitlement code, the outside-service lookups, and the shift
+   rules.
+
+Because of (1), the order is: widen the allow-list (a small native change on both phones), release Android and iPhone,
+then raise the minimum build, then do the splits.
