@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "GeoZiptag",
+    "slug": "geoziptag-expo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/app-icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#071642",
+    "splash": {
+      "image": "./assets/app-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#071642"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "GeoZiptag uses your camera to take attendance and site photos.",
+        "NSLocationWhenInUseUsageDescription": "GeoZiptag uses your GPS location to stamp your coordinates and address on photos.",
+        "NSPhotoLibraryUsageDescription": "GeoZiptag uses your photo library for Week Off photos and report logos."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#071642",
+        "foregroundImage": "./assets/app-icon.png"
+      },
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/app-icon.png"
+    },
+    "plugins": [
+      "expo-sharing",
+      "expo-camera",
+      "expo-location",
+      "expo-image-picker"
+    ]
+  }
+}
