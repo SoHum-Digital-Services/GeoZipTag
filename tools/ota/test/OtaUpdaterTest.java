@@ -114,6 +114,7 @@ public final class OtaUpdaterTest {
         realSite(site, Paths.get(args[3]));
         System.out.println("--- update flow");
         flow();
+        splitFiles();
         System.out.println("--- attacks and failures");
         attacks();
         System.out.println("--- rollback and bookkeeping");
@@ -156,6 +157,14 @@ public final class OtaUpdaterTest {
             check("real site: served files are byte-identical to the app's web files", same);
             check("real site: downloaded only the 2 changed files (" + http.downloads + ")", http.downloads.size() == 2);
         }
+    }
+
+    static void splitFiles() throws Exception {
+        Map<String, byte[]> m = files("<html>split</html>", "import './js/state.js'");
+        m.put("js/state.js", "export const x = 1".getBytes(StandardCharsets.UTF_8));
+        FakeHttp http = update(100, 5, m);
+        OtaUpdater.Result r = updater(temp(), http, 9, 50).check();
+        check("a signed update with a js/ file is accepted (" + r.state + " " + r.detail + ")", r.state.equals("ready") && http.downloads.contains("js/state.js"));
     }
 
     static void flow() throws Exception {
@@ -222,7 +231,7 @@ public final class OtaUpdaterTest {
         FakeHttp missingSig = update(100, 0, good); missingSig.files.remove("manifest.txt.sig");
         check("missing signature is rejected", updater(temp(), missingSig, 9, 1).check().state.equals("error"));
         // 5. validly signed but malicious manifests (the signer is trusted, the format must still be safe)
-        for (String bad : new String[]{"../../evil.js", "/etc/passwd", "assets/..%2Fx.png", "vendor/../camera.js", "native.so", "assets/UPPER.png", "assets/a/b.png", "index.html/../x"}) {
+        for (String bad : new String[]{"../../evil.js", "/etc/passwd", "assets/..%2Fx.png", "vendor/../camera.js", "native.so", "assets/UPPER.png", "assets/a/b.png", "index.html/../x", "js/../camera.js", "js/UPPER.js", "js/a/b.js", "js/x.mjs", "js/x.js.map", "js/.js"}) {
             Map<String, byte[]> m = files("<html>x</html>", "js");
             FakeHttp h = update(100, 0, m);
             String text = new String(h.files.get("manifest.txt"), StandardCharsets.UTF_8) + "file " + sha256("x".getBytes()) + " 1 " + bad + "\n";
@@ -281,6 +290,7 @@ public final class OtaUpdaterTest {
         File served = fourth.servingRoot();
         fourth.confirm();
         check("confirmed version survives many launches", served != null && updater(root, fixed, 9, 1).servingRoot() != null && updater(root, fixed, 9, 1).servingRoot() != null && updater(root, fixed, 9, 1).servingRoot() != null);
+        check("isWebPath allows split script files in js/ only", OtaUpdater.isWebPath("/js/state.js") && OtaUpdater.isWebPath("/js/attendance-hub.js") && !OtaUpdater.isWebPath("/js/../camera.js") && !OtaUpdater.isWebPath("/js/A.js") && !OtaUpdater.isWebPath("/js/a/b.js") && !OtaUpdater.isWebPath("/js/x.mjs") && !OtaUpdater.isWebPath("/js/x.js.map") && !OtaUpdater.isWebPath("/other/x.js"));
         check("isWebPath only allows the app's own files", OtaUpdater.isWebPath("/index.html") && OtaUpdater.isWebPath("/assets/app-icon.png") && !OtaUpdater.isWebPath("/../x") && !OtaUpdater.isWebPath("/ota-public-key.b64") && !OtaUpdater.isWebPath("/assets/../a.png") && !OtaUpdater.isWebPath(null));
     }
 }

@@ -167,19 +167,21 @@ comes from `lookup` (Nominatim, Photon, the phone's own geocoder). Then run the 
 
 Splitting the file into one file per area would make it much easier to read. Two things must be solved first.
 
-1. **The update allow-list.** Phones only accept a fixed list of web files: `index.html`, `style.css`,
-   `camera.js`, the manifest, `vendor/...` and the assets. The list is repeated in four places that must match:
-   `tools/ota/publish.mjs` (`allowed`), `android/app/src/main/java/com/geostampcam/mobile/OtaUpdater.java`
-   (`WEB_PATH`), `ios/GeoZipTag/OtaUpdater.swift` (`webPath`), and the `bundleWebApp` task in
-   `android/app/build.gradle` (`include`). From reading the code (not tested), an update that lists a new `.js` file
-   is rejected as invalid by the phone, which would then stay on its old version. The two `OtaUpdater` files are native: widening
-   them needs a new Android build and a new iPhone build, and `android/ota-min-apk.txt` (and the iPhone's
-   minimum build) must be raised so older apps never receive split files. Each phone build bundles the whole `web/`
-   folder, so a split app should work inside a new build (not tested).
+1. **The update allow-list (change prepared, not released).** Phones only accept a fixed list of web files. The list
+   is repeated in four places that must match: `tools/ota/publish.mjs` (`allowed`),
+   `android/app/src/main/java/com/geostampcam/mobile/OtaUpdater.java` (`WEB_PATH`),
+   `ios/GeoZipTag/OtaUpdater.swift` (`webPath`), and the `bundleWebApp` task in `android/app/build.gradle`
+   (`include`). On branch `claude/app-ui-design-feedback-rkqqej` all four now also allow `js/<name>.js` (lowercase
+   letters, digits and hyphens; one folder level; `.js` only). **Installed apps (1.31 and older) do not have this
+   change.** From reading their code (not tested), an update that lists a `js/` file is rejected as invalid and the
+   phone stays on its old version.
 2. **Shared state.** The ~75 top-level `let` variables are used across areas. Pieces cannot simply be cut out;
    shared values need one small `state` module that the others import. The cleanest first cut is the code that
    uses little shared state: the PDF report, the Pro/entitlement code, the outside-service lookups, and the shift
    rules.
 
-Because of (1), the order is: widen the allow-list (a small native change on both phones), release Android and iPhone,
-then raise the minimum build, then do the splits.
+**Order of work.** (a) Merge the allow-list change. (b) Build and release Android 1.32 and iPhone 1.32. (c) Wait
+until enough installs have them. (d) In the same change that first adds a `js/` file, set `android/ota-min-apk.txt`
+to 33 so apps older than 1.32 keep their last working version instead of receiving files they reject. (e) Split one
+area at a time, running every suite after each move. Do (d) not earlier: raising it before any `js/` file exists
+would stop all older apps from getting any web update.
