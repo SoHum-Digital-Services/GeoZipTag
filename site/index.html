@@ -5,86 +5,174 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GeoZiptag: GPS photo stamps and photo attendance</title>
 <meta name="description" content="GeoZiptag stamps photos with the place, date, time and a map, and records photo attendance for teams. Android and iPhone, by SoHum Digital Services.">
+<meta name="theme-color" content="#050b1c">
+<link rel="canonical" href="https://geoziptag.sohum.cc/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="GeoZiptag">
+<meta property="og:title" content="GeoZiptag: GPS photo stamps and photo attendance">
+<meta property="og:description" content="GeoZiptag stamps photos with the place, date, time and a map, and records photo attendance for teams. Android and iPhone, by SoHum Digital Services.">
+<meta property="og:url" content="https://geoziptag.sohum.cc/">
+<meta property="og:image" content="https://geoziptag.sohum.cc/assets/feature-graphic.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/assets/icon.png">
+<link rel="apple-touch-icon" href="/assets/icon.png">
+<link rel="preload" href="/assets/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"GeoZiptag","applicationCategory":"PhotographyApplication","operatingSystem":"Android, iOS","description":"A GPS photo camera that stamps every photo with place, coordinates, map, date and time, and records photo attendance for teams.","publisher":{"@type":"Organization","name":"SoHum Digital Services","url":"https://geoziptag.sohum.cc"}}</script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="site"><div class="wrap">
-  <a class="brand" href="/"><img src="/assets/icon.png" alt="" width="36" height="36">GeoZiptag</a>
-  <nav class="top" aria-label="Main"><a href="/">Home</a><a href="/features/">Features</a><a href="/faq/">FAQ</a><a href="https://sohum-digital-services.github.io/GeoZipTag/privacy.html">Privacy</a><a href="/contact/">Contact</a></nav>
+  <a class="brand" href="/"><img src="/assets/icon.png" alt="" width="38" height="38"><span>Geo<b>Ziptag</b></span></a>
+  <nav class="top" aria-label="Main">
+    <a href="/" aria-current="page">Home</a>
+    <a href="/features/">Features</a>
+    <a href="/faq/">FAQ</a>
+    <a href="https://sohum-digital-services.github.io/GeoZipTag/privacy.html">Privacy</a>
+    <a href="/contact/">Contact</a>
+    <a class="cta" href="https://sohum-digital-services.github.io/GeoZipTag/">Open web app</a>
+  </nav>
 </div></header>
-<main class="wrap">
+<main id="main">
+
 <section class="hero">
-  <div class="hero-text">
-    <img class="app" src="/assets/icon.png" alt="GeoZiptag app icon" width="96" height="96">
-    <h1>Every photo shows where and when it was taken</h1>
-    <p class="lead">GeoZiptag is a camera for field work, site visits, inspections and staff attendance. It stamps each photo with the place, address, GPS coordinates, a map, the date and the time. It also records photo attendance: log in and log out with a photo. Click. Tag. Share.</p>
-    <div class="actions"><a class="button" href="https://sohum-digital-services.github.io/GeoZipTag/">Open the web app</a><a class="button quiet" href="/features/">See all features</a><!--email_off--><a class="button quiet" href="mailto:info@sohum.cc?subject=Join%20the%20GeoZiptag%20testing">Join the testing</a><!--/email_off--></div>
+<div class="wrap">
+  <div>
+    <img class="app-icon" src="/assets/icon.png" alt="GeoZiptag app icon" width="72" height="72">
+    <p class="eyebrow">GPS photo camera &middot; photo attendance</p>
+    <h1>Every photo shows <span class="hl">where</span> and <span class="hl">when.</span></h1>
+    <p class="lead">GeoZiptag is a camera for field work, site visits, inspections and staff attendance. It stamps each photo with the place, address, GPS coordinates, a satellite map, the date and the time. Click. Tag. Share.</p>
+    <div class="actions">
+      <a class="button" href="https://sohum-digital-services.github.io/GeoZipTag/">Open the web app</a>
+      <a class="button quiet" href="/features/">See all features</a>
+      <!--email_off--><a class="button quiet" href="mailto:info@sohum.cc?subject=Join%20the%20GeoZiptag%20testing">Join the testing</a><!--/email_off-->
+    </div>
   </div>
-  <div class="hero-shot"><img src="/assets/hero-attendance.jpg" alt="GeoZiptag on an iPhone: a photo with the Attendance stamp showing LOG OUT, 11:30 PM, employee EMP004 Karan Singh, the place and a satellite map" width="540" height="960"></div>
+  <div class="hero-stage">
+    <img class="phone" src="/assets/hero-attendance.jpg" alt="GeoZiptag on an iPhone: a photo with the Attendance stamp showing LOG OUT, 11:30 PM, employee EMP004 Karan Singh, the place and a satellite map" width="540" height="960">
+    <p class="chip" aria-hidden="true">Stamped on the photo itself</p>
+    <div class="stamp" aria-hidden="true">
+      <div class="tag in"><span>LOG IN</span><strong>9:02</strong><small>AM &middot; 29 NOV</small></div>
+      <div><div class="k">Attendance &middot; On time</div><div class="id">EMP002</div><div class="place">Ravi Kumar &middot; Telangana, India</div><div class="geo">Lat 17.1761&deg; N &middot; Long 79.2144&deg; E</div></div>
+    </div>
+  </div>
+</div>
 </section>
-<img class="banner" src="/assets/feature-graphic.png" alt="GeoZiptag: Click. Tag. Share. GPS photo stamps and photo attendance, with two sample stamps" width="1024" height="500">
 
-<h2>What you get</h2>
-<div class="grid">
-  <div class="card"><h3>GPS map stamp</h3><p>Place name, full address, latitude and longitude, a satellite map, date and time on every photo. Indian date format and your own time zone, with an optional note.</p></div>
-  <div class="card"><h3>Photo attendance</h3><p>Take a photo to log in or log out. The stamp shows the employee ID, name, LOG IN or LOG OUT, the time and the place, and the register notes if they were on time, late or early.</p></div>
-  <div class="card"><h3>Group photos</h3><p>One photo for several people. The stamp says "Group of N" with a small list underneath, and every person gets their own register row.</p></div>
-  <div class="card"><h3>Shared team register</h3><p>Optional. Phones in a team can send their entries to one register that the manager opens with a PIN. You choose when to send.</p></div>
+<div class="strip"><div class="wrap"><ul>
+  <li><b>Place</b><span>Name, address and coordinates</span></li>
+  <li><b>Map</b><span>Satellite view on every photo</span></li>
+  <li><b>Time</b><span>Date, time and your time zone</span></li>
+  <li><b>Attendance</b><span>Log in and out with a photo</span></li>
+  <li><b>Privacy</b><span>No account needed</span></li>
+</ul></div></div>
+
+<section class="block">
+<div class="wrap anatomy">
+  <figure><img src="/assets/shot-satellite.jpg" alt="A photo with the Satellite stamp: a satellite map, place name, address, coordinates, date and time" width="540" height="960" loading="lazy"></figure>
+  <div>
+    <p class="eyebrow">Anatomy of a stamp</p>
+    <h2>The proof is part of the photo.</h2>
+    <p class="lead">Nothing to attach and nothing to look up later. The details are printed on the picture, so they travel with it wherever it is shared.</p>
+    <ol class="parts">
+      <li><div><strong>Place and address</strong><span>The place name and full address, from the phone's own location services.</span></div></li>
+      <li><div><strong>GPS coordinates and map</strong><span>Latitude and longitude, with a satellite map that shows the exact spot.</span></div></li>
+      <li><div><strong>Date and time</strong><span>Indian date format and your own time zone, with an optional note.</span></div></li>
+    </ol>
+  </div>
 </div>
+</section>
 
-<h2>See it</h2>
-<p class="muted">Real screens from the app on an iPhone, with made-up names and everyday objects as the subject. Exact GPS numbers are blurred here.</p>
-<div class="shots">
-  <figure><img src="/assets/shot-satellite.jpg" alt="A photo with the Satellite stamp: a satellite map, place name, address, coordinates, date and time" width="540" height="960" loading="lazy"><figcaption>Satellite stamp</figcaption></figure>
-  <figure><img src="/assets/shot-attendance.jpg" alt="A photo with the Attendance stamp: LOG IN, 11:34 PM, ON TIME, employee EMP002 Ravi Kumar, the place and a map" width="540" height="960" loading="lazy"><figcaption>Attendance stamp</figcaption></figure>
-  <figure><img src="/assets/shot-group.jpg" alt="A group photo stamp reading Group of 4, Office Staff, with a list of four employee IDs and names under it" width="540" height="960" loading="lazy"><figcaption>Group photo</figcaption></figure>
-  <figure><img src="/assets/shot-picker.jpg" alt="The employee picker with section filters, a Group photo switch, and a list of IDs and names with Log in or Log out status" width="540" height="960" loading="lazy"><figcaption>Pick the employee</figcaption></figure>
-  <figure><img src="/assets/shot-register.jpg" alt="The attendance register: counts for in today, out today and week off, section filters, and entries marked ON TIME or EARLY" width="540" height="960" loading="lazy"><figcaption>Attendance register</figcaption></figure>
-  <figure><img src="/assets/shot-settings.jpg" alt="Settings with Employee IDs, Attendance register and Shared register, then camera options for photo size and quality" width="540" height="960" loading="lazy"><figcaption>Settings</figcaption></figure>
+<section class="block alt">
+<div class="wrap">
+  <div class="head"><p class="eyebrow">What you get</p><h2>One camera. Two jobs.</h2><p>Stamp photos for proof of work, and run simple attendance for a team, with no special devices or badges.</p></div>
+  <div class="bento">
+    <div class="tile hero-tile c-a"><div class="ico" aria-hidden="true">01</div><h3>GPS map stamp</h3><p>Place name, full address, latitude and longitude, a satellite map, date and time on every photo and video. Choose the stamp style, photo size and where the stamp sits.</p></div>
+    <div class="tile hero-tile c-b"><div class="ico" aria-hidden="true">02</div><h3>Photo attendance</h3><p>Take a photo to log in or log out. The stamp shows the employee ID, name, action, time and place, and the register notes whether they were on time, late or early.</p></div>
+    <div class="tile c-c"><div class="ico" aria-hidden="true">03</div><h3>Group photos</h3><p>One photo for several people. The stamp says &ldquo;Group of N&rdquo; and every person gets their own register row.</p></div>
+    <div class="tile c-d"><div class="ico" aria-hidden="true">04</div><h3>Shifts and week offs</h3><p>Sections, sub-sections, shifts, rotations and week offs, so marks like ON TIME and LATE are worked out for you.</p></div>
+    <div class="tile c-e"><div class="ico" aria-hidden="true">05</div><h3>Shared team register</h3><p>Optional. Phones in a team send entries to one register that the manager opens with a PIN. You choose when to send.</p></div>
+  </div>
 </div>
+</section>
 
-<h2>How photo attendance works</h2>
-<ol class="steps">
-  <li><strong>Add your people.</strong> Type employee IDs, or import a text, CSV or PDF list. Put them in sections such as Office Staff or Field Team, and give them shifts and week offs.</li>
-  <li><strong>Take the photo.</strong> Pick the person, or switch on Group photo and tick several. The app suggests Log in or Log out, and you can change it.</li>
-  <li><strong>Done.</strong> The stamped photo is saved, and a row goes into the attendance register: date, time, place, and ON TIME, LATE or EARLY. Export it as CSV for Excel or Google Sheets.</li>
-</ol>
-
-<h2>Who it is for</h2>
-<div class="grid">
-  <div class="card"><h3>Field teams</h3><p>Surveyors, technicians and inspectors who need proof of where and when the work was done.</p></div>
-  <div class="card"><h3>Small offices and sites</h3><p>Managers who want simple attendance without special devices, badges or accounts.</p></div>
-  <div class="card"><h3>Temples, schools and trusts</h3><p>Sections and sub-sections, shifts and week offs, in a register you can export.</p></div>
-  <div class="card"><h3>Anyone who shares photos</h3><p>Show the place and time on a photo before you send it to a client or a group.</p></div>
+<section class="block">
+<div class="wrap">
+  <div class="head"><p class="eyebrow">How photo attendance works</p><h2>Three taps, one record.</h2></div>
+  <ol class="steps">
+    <li><strong>Add your people</strong><span>Type employee IDs, or import a text, CSV or PDF list. Put them in sections such as Office Staff or Field Team, and give them shifts and week offs.</span></li>
+    <li><strong>Take the photo</strong><span>Pick the person, or switch on Group photo and tick several. The app suggests Log in or Log out, and you can change it.</span></li>
+    <li><strong>It is recorded</strong><span>The stamped photo is saved and a row goes into the register: date, time, place and ON TIME, LATE or EARLY. Export it as CSV for Excel or Google Sheets.</span></li>
+  </ol>
 </div>
+</section>
 
-<h2>What's new</h2>
-<ul>
-  <li>Group photos: one photo for several people, each with their own register row.</li>
-  <li>Sections and sub-sections for your people, with a filter in the picker and the register.</li>
-  <li>Shifts, week offs and rotation, with ON TIME, LATE, EARLY and WEEK OFF marks in the register.</li>
-  <li>Team register sending: choose Ask, Auto or Hold.</li>
-  <li>Android: faster stamping, and a display flash for the front camera.</li>
-</ul>
+<section class="block alt">
+<div class="wrap">
+  <div class="head"><p class="eyebrow">See it</p><h2>Real screens, real stamps.</h2><p>Screens from the app on an iPhone, with made-up names and everyday objects as the subject. Exact GPS numbers are blurred.</p></div>
+  <div class="shots">
+    <figure><img src="/assets/shot-satellite.jpg" alt="A photo with the Satellite stamp: a satellite map, place name, address, coordinates, date and time" width="540" height="960" loading="lazy"><figcaption>Satellite stamp</figcaption></figure>
+    <figure><img src="/assets/shot-attendance.jpg" alt="A photo with the Attendance stamp: LOG IN, 11:34 PM, ON TIME, employee EMP002 Ravi Kumar, the place and a map" width="540" height="960" loading="lazy"><figcaption>Attendance stamp</figcaption></figure>
+    <figure><img src="/assets/shot-group.jpg" alt="A group photo stamp reading Group of 4, Office Staff, with a list of four employee IDs and names under it" width="540" height="960" loading="lazy"><figcaption>Group photo</figcaption></figure>
+    <figure><img src="/assets/shot-picker.jpg" alt="The employee picker with section filters, a Group photo switch, and a list of IDs and names with Log in or Log out status" width="540" height="960" loading="lazy"><figcaption>Pick the employee</figcaption></figure>
+    <figure><img src="/assets/shot-register.jpg" alt="The attendance register: counts for in today, out today and week off, section filters, and entries marked ON TIME or EARLY" width="540" height="960" loading="lazy"><figcaption>Attendance register</figcaption></figure>
+    <figure><img src="/assets/shot-settings.jpg" alt="Settings with Employee IDs, Attendance register and Shared register, then camera options for photo size and quality" width="540" height="960" loading="lazy"><figcaption>Settings</figcaption></figure>
+  </div>
+</div>
+</section>
 
-<h2>Private by design</h2>
-<ul>
-  <li>No account, no analytics of our own, and we do not track you. The one banner ad uses Google AdMob and your phone's advertising ID, which you can reset or limit in Android settings.</li>
-  <li>Photos, employee IDs and registers stay on your phone until you share them.</li>
-  <li>Location is used only while the app is open.</li>
-  <li>Nothing goes to a team register unless you join a team and send. You can set it to ask first, send automatically, or hold.</li>
-  <li>One small banner ad appears in the photo view only, never on the camera.</li>
-</ul>
-<p>Read the <a href="https://sohum-digital-services.github.io/GeoZipTag/privacy.html">privacy policy</a>, or <a href="/delete-data/">ask us to delete your data</a>.</p>
+<section class="block">
+<div class="wrap">
+  <div class="head"><p class="eyebrow">Who it is for</p><h2>Built for people who work away from a desk.</h2></div>
+  <div class="who">
+    <div><h3>Field teams</h3><p>Surveyors, technicians and inspectors who need proof of where and when the work was done.</p></div>
+    <div><h3>Small offices and sites</h3><p>Managers who want simple attendance without special devices, badges or accounts.</p></div>
+    <div><h3>Temples, schools and trusts</h3><p>Sections and sub-sections, shifts and week offs, in a register you can export.</p></div>
+    <div><h3>Anyone who shares photos</h3><p>Show the place and time on a photo before you send it to a client or a group.</p></div>
+  </div>
+</div>
+</section>
 
-<h2>Availability</h2>
-<p class="note">GeoZiptag is built by SoHum Digital Services for Android and iPhone. It is in testing and is not on the public app stores yet. To join the testing or ask a question, write to <!--email_off--><a href="mailto:info@sohum.cc">info@sohum.cc</a><!--/email_off-->.</p>
+<section class="block alt">
+<div class="wrap privacy">
+  <div>
+    <p class="eyebrow">Private by design</p>
+    <h2>Your photos stay on your phone.</h2>
+    <p class="lead">Read the <a href="https://sohum-digital-services.github.io/GeoZipTag/privacy.html">privacy policy</a>, or <a href="/delete-data/">ask us to delete your data</a>.</p>
+  </div>
+  <ul class="checks">
+    <li><span><strong>No account, no analytics of our own.</strong> We do not track you. The one banner ad uses Google AdMob and your phone's advertising ID, which you can reset or limit in your phone's settings.</span></li>
+    <li><span><strong>Photos, employee IDs and registers stay on your phone</strong> until you share them.</span></li>
+    <li><span><strong>Location is used only while the app is open.</strong></span></li>
+    <li><span><strong>Nothing goes to a team register</strong> unless you join a team and send. Set it to ask first, send automatically, or hold.</span></li>
+    <li><span><strong>One small banner ad</strong> in the photo view only, never on the camera.</span></li>
+  </ul>
+</div>
+</section>
+
+<section class="cta-band">
+<div class="wrap">
+  <p class="eyebrow">Get GeoZiptag</p>
+  <h2>Try it in your browser, or join the testing.</h2>
+  <p>GeoZiptag is built by SoHum Digital Services for Android and iPhone. The web app works now; to test the phone apps or ask a question, write to us.</p>
+  <div class="actions">
+    <a class="button" href="https://sohum-digital-services.github.io/GeoZipTag/">Open the web app</a>
+    <!--email_off--><a class="button quiet" href="mailto:info@sohum.cc?subject=Join%20the%20GeoZiptag%20testing">Join the testing</a><!--/email_off-->
+  </div>
+  <div class="status"><span>Web app: <b>open now</b></span><span>Android: <b>in Google Play review</b></span><span>iPhone: <b>coming soon</b></span></div>
+</div>
+</section>
 
 </main>
 <footer class="site"><div class="wrap">
-  <p><a href="/features/">Features</a><a href="/faq/">FAQ</a><a href="https://sohum-digital-services.github.io/GeoZipTag/privacy.html">Privacy policy</a><a href="/delete-data/">Delete my data</a><a href="/contact/">Contact</a></p>
-  <p>GeoZiptag by SoHum Digital Services. <!--email_off--><a href="mailto:info@sohum.cc">info@sohum.cc</a><!--/email_off--></p>
+  <div>
+    <a class="brand" href="/"><img src="/assets/icon.png" alt="" width="38" height="38"><span>Geo<b>Ziptag</b></span></a>
+    <p>Click. Tag. Share.<br>A GPS photo camera and photo attendance app by SoHum Digital Services.</p>
+  </div>
+  <nav aria-label="Footer">
+    <a href="/features/">Features</a><a href="/faq/">FAQ</a><a href="https://sohum-digital-services.github.io/GeoZipTag/privacy.html">Privacy policy</a><a href="/delete-data/">Delete my data</a><a href="/contact/">Contact</a><a href="https://sohum-digital-services.github.io/GeoZipTag/">Web app</a>
+  </nav>
+  <p class="fine">&copy; SoHum Digital Services &middot; <!--email_off--><a href="mailto:info@sohum.cc">info@sohum.cc</a><!--/email_off--></p>
 </div></footer>
 </body>
 </html>
