@@ -22,6 +22,8 @@ web/        The app itself (HTML, CSS, JavaScript, fonts, icons). The ONE copy, 
 android/    Android app: a native shell (camera, saving, sharing, ads, launch video) around web/.
 ios/        iPhone app: the same native shell in Swift around web/.
 tools/ota/  Signed wireless updates of web/ for the installed apps, and their tests.
+site/       The marketing website (https://geoziptag.com), deployed by Cloudflare Pages from main.
+tools/cloudflare/  Reference copy of the Worker behind https://app.geoziptag.com.
 design/     Icon masters (design/app-icon/).
 .github/    Builds: the iPhone app (ios.yml) and the web site + wireless update (pages.yml).
 ```
@@ -31,7 +33,8 @@ iPhone adds it as a folder (`ios/project.yml`). Edit the screens only in `web/`;
 
 How a change in `web/` reaches people:
 
-- **Browser:** published to https://sohum-digital-services.github.io/GeoZipTag/ on every push.
+- **Browser:** published to https://sohum-digital-services.github.io/GeoZipTag/ on every push, and also served at
+  https://app.geoziptag.com (a Cloudflare Worker in front of it; see `docs/DOMAINS_AND_EMAIL.md`).
 - **Installed apps:** the same files go out as a signed wireless update (see `tools/ota/README.md`); the apps pick
   it up in the background and use it on the next start.
 - **New app builds** include the latest `web/` from the start.
