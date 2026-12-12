@@ -1,4 +1,4 @@
-# GeoZipTag status            updated 2026-12-13 (Android 1.31 live on Play, upload key and AdMob IDs recorded, website, domains and email; rest as of 2026-12-06) by Desk · GeoZipTag
+# GeoZipTag status            updated 2026-12-13 (Play Console Production page read; Android 1.31 live on Play, upload key and AdMob IDs recorded, website, domains and email; rest as of 2026-12-06) by Desk · GeoZipTag
 
 Covers this repository (`SoHum-Digital-Services/GeoZipTag`, folder `GeoZipTag`; iOS and Android camera app, bundle `cc.sohum.geoziptag`). How this ledger works: `sohum-contracts` docs/OPERATING_MODEL.md. Facts below were read from the repository on 2026-11-28; nothing was run or deployed in this turn. "Not verified" means exactly that.
 
@@ -55,6 +55,29 @@ Covers this repository (`SoHum-Digital-Services/GeoZipTag`, folder `GeoZipTag`; 
 - **Onboarding:** The latest Home screenshot shows **Create your first app** and no setup banner or identity tile. This confirms the Create app entry point is available. It does not independently confirm identity-document acceptance or production publishing eligibility. No app is listed on the account Home screen.
 - **Next:** The owner can select **Home → Create app** and start the GeoZipTag Android listing. Confirm package `cc.sohum.geoziptag` (matches `android/app/build.gradle`), choose **App** and the intended pricing and language, and review the declarations in Play Console. After creation, check the app dashboard for remaining tasks and prepare a signed Android App Bundle for internal testing.
 - **Content rating (2026-12-05/06):** the IARC questionnaire was submitted on 2026-12-05 and the rating is live for Google Play (notice emailed 2026-12-06). Global Rating ID: `b8dc7a58-5b2e-8717-8560-3fd324461514` (reusable on other IARC-licensed stores). The notice does not state the age rating itself; read it under Play Console → App content → Content rating. Redo the questionnaire only if a change alters the answers (for example user-to-user sharing or new content types). Rating check, if one looks wrong: 1-3 business days.
+
+## Play Console, Production page (read 2026-12-13, not re-checked elsewhere)
+
+Read by HQ from a screenshot of Play Console (owner signed in as the developer account), read-only. This desk did not open Play Console, and the "View affected bundle" link was not opened.
+
+- **Release:** the Release dashboard shows "Release: Most recent (1.31)". Home shows Policy tasks: 0 apps and Publishing submissions: 0 apps.
+- **Last 28 days:** 11 device acquisitions, 8 first opens, 4 monthly active devices.
+- **One issue needing attention:** "DEX code optimization is below our threshold", obfuscation 0%, fix by February 2027. Google says percentages under 25% may hurt visibility and publishing ability on Google Play. Tags: Memory usage, Bad behavior, Release name 1.31.
+- **Four recommended actions on 1.31:** outdated SDK of `androidx.fragment:fragment`; outdated SDK of `androidx.activity:activity`; edge-to-edge may not display for all users; deprecated APIs or parameters for edge-to-edge.
+
+### Plan for the DEX, SDK and edge-to-edge items (not started; no code changed)
+
+For the cloud GeoZipTag session (this desk edits no app code), then a signed build by the owner. Facts below were read from `android/app/build.gradle`, `MainActivity.java` and the styles on `main` (2026-12-13). Nothing was built or run.
+
+1. **Obfuscation (R8).** `buildTypes.release` has `minifyEnabled false` and there is no `proguard-rules.pro`. Turn on `minifyEnabled true` (and `shrinkResources true`), add `proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'` and create the rules file. Keep rules needed:
+   - the web view bridge: `MainActivity$AndroidHost` and every `@JavascriptInterface` method (the web files call them by name, so renaming breaks the app silently): `-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }` plus keeping the `AndroidHost` class name;
+   - AdMob (`com.google.android.gms.ads.**`): Google's library ships its own consumer rules, so little should be needed, but this is not confirmed until a release build is run;
+   - `OtaUpdater` signature check and the bundled `ota-public-key.b64` (read from assets, so safe), `CacheImageProvider` (named in the manifest, kept automatically), anything the manifest names.
+   Also upload the R8 mapping file with the bundle so Play crash reports can be read. Cannot be verified without building: whether the rules are complete. Test on a real phone before release: launch, camera preview and shutter, a photo saved, all five styles, the ad banner showing, the over-the-air update path (stage, apply on next start, a bad signature refused), the settings page, and the update pill.
+2. **Dependency bumps.** `dependencies` lists only `com.google.android.gms:play-services-ads:25.5.0`; `androidx.fragment` and `androidx.activity` come in through it, so the warnings are about versions it pulls. Fix by raising `play-services-ads` to the newest release, or by adding explicit `implementation` lines for the newer `androidx.fragment` and `androidx.activity` (Play's "view affected bundle" or `./gradlew app:dependencies` shows which versions are in 1.31). Cannot verify which newer versions exist or that they compile with `compileSdk 36` until built.
+3. **Edge-to-edge.** `MainActivity.onCreate` calls `setDecorFitsSystemWindows(false)` and an insets listener only when `SDK_INT >= 30`, so Android 8 to 10 (minSdk is 26) are not edge-to-edge and Android 15 and later force it. `setStatusBarColor` and `setNavigationBarColor` (after the launch splash, around line 240) and the `statusBarColor` and `navigationBarColor` theme items are deprecated on Android 15 and later and ignored there; these are the likely "deprecated APIs" and "may not display" findings (a reading of the code, not confirmed against the Play report). Fix: draw behind the bars on all versions (an `androidx.activity` `enableEdgeToEdge` or `WindowCompat.setDecorFitsSystemWindows`), keep the insets padding, and paint the bar areas with a background view instead of the deprecated colour calls. Cannot verify without devices: how the stamp view, the banner and the launch splash sit under the bars on Android 8 to 10 and Android 15 and later (a phone or emulator at each).
+
+Order: dependency bumps and edge-to-edge first (small), then R8 on its own (largest risk), each as a cloud-session change, a signed bundle built by the owner, a phone test, and only then upload. The February 2027 date leaves time for the owner to choose a normal release.
 
 ## Website, domains, web app and email (2026-12-12 to 2026-12-13)
 
