@@ -55,8 +55,8 @@ holds no secrets, account IDs or mailbox addresses (the shared inbox is called "
 ### Deferred: host the app on Cloudflare Pages instead of the proxy
 
 Decided on 2026-12-13 not to do this yet (testing stage, few users, more upkeep than benefit). An empty Pages project
-`geoziptag-app` exists for it. The change is one workflow step, placed before the `gh-pages` publish step in
-`.github/workflows/pages.yml`, plus a token:
+`geoziptag-app` was created for it and then deleted again the same day, so nothing is waiting in Cloudflare. The change
+is one workflow step, placed before the `gh-pages` publish step in `.github/workflows/pages.yml`, plus a token:
 
 ```yaml
       - name: Deploy to Cloudflare Pages
@@ -69,7 +69,8 @@ Decided on 2026-12-13 not to do this yet (testing stage, few users, more upkeep 
           npx --yes wrangler@4 pages deploy _site --project-name geoziptag-app --branch main --commit-dirty=true
 ```
 
-Then create the two GitHub secrets (a token with Cloudflare Pages: Edit), run the workflow once, remove `app.geoziptag.com`
+Then create a Cloudflare Pages project named `geoziptag-app` (direct upload, production branch `main`), create the two
+GitHub secrets (a token with Cloudflare Pages: Edit), run the workflow once, remove `app.geoziptag.com`
 from the Worker and add it to the `geoziptag-app` Pages project. Move the apps' built-in URLs only in a new Android and iPhone
 build, and keep GitHub Pages running until the old builds are gone. Revisit when the web app is promoted or the Worker's
 request count nears half the daily limit.
