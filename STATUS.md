@@ -1,4 +1,4 @@
-# GeoZipTag status            updated 2026-12-13 (Android 1.31 live on Play, upload key and AdMob IDs recorded, website, domains and email; rest as of 2026-12-06) by Desk · GeoZipTag
+# GeoZipTag status            updated 2026-12-13 (actions service deployed, setup not verified; Android 1.31 live; rest as of 2026-12-06) by Desk · GeoZipTag
 
 Covers this repository (`SoHum-Digital-Services/GeoZipTag`, folder `GeoZipTag`; iOS and Android camera app, bundle `cc.sohum.geoziptag`). How this ledger works: `sohum-contracts` docs/OPERATING_MODEL.md. Facts below were read from the repository on 2026-11-28; nothing was run or deployed in this turn. "Not verified" means exactly that.
 
@@ -32,16 +32,18 @@ Covers this repository (`SoHum-Digital-Services/GeoZipTag`, folder `GeoZipTag`; 
 - Ads: one Google AdMob banner in the photo view on Android and iPhone, **real IDs only in the owner's build environment; the repo holds Google test IDs** (`android/app/build.gradle`, `ios/project.yml`). Always shown; there is no Pro, trial, coupon or entitlement concept in the code today.
 - Privacy policy in `web/privacy.html` (says what the register stores; says nothing about entitlements).
 
-## Actions service: not built
+## Actions service: deployed (manifest answers); setup not verified
 
-`geoziptag-actions` (the console manifest, admin and app actions of contracts GEOZIPTAG_ENTITLEMENT_SHAPE) **does not exist**: no function, tables, keys or secrets. The only GeoZipTag backend today is the team register (`public` tables and `geoziptag_*` RPCs on project `sohum`, base `https://ziebgspujtdzkiwyybsa.supabase.co/rest/v1/rpc/`), not manifest-shaped. Recommended host: Supabase edge function `geoziptag-actions` in `sohum`, base URL `https://ziebgspujtdzkiwyybsa.supabase.co/functions/v1`. To build it, as separate step briefs later (each its own session; contract pinned at contracts#118 plus #119):
+`geoziptag-actions` is a Supabase edge function in project `sohum` (code and migration files in this repo since PR #7; `supabase/functions/geoziptag-actions`, `supabase/migrations/0001_geoziptag_entitlements.sql`, `0002_geoziptag_team_sections.sql`). Base URL `https://ziebgspujtdzkiwyybsa.supabase.co/functions/v1/geoziptag-actions`.
 
-1. **Migration** (file in `supabase/migrations/` here; applied to the live project only on the owner's instruction): entitlement, redeem-code (hashed), redemption, team-membership tables in their own schema, RLS on, no public policy, tested rollback.
-2. **Function code** (`supabase/functions/geoziptag-actions`): manifest and health, the admin actions behind the console HMAC check (signs `timestamp.METHOD.path.body`, contracts#119), propose/confirm with idempotency, `redeem_code`, `check_entitlement`, `get_public_keys` (and later `join_team`), ES256 signing, rate limits, audit.
-3. **Secrets** (owner creates, as function secrets, never in the repo or chat): the ES256 private key (public half goes into the app build) and the console HMAC secret (shared with Desk · Console's registry entry).
-4. **Deploy** of the function: only on the owner's word through HQ.
+- **Verified 2026-12-13 (this desk and HQ, by calling it):** `/manifest` answers HTTP 200 (product `geoziptag`, manifest version 1.1) and `/health` answers `{"ok":true,"version":"0.1.0"}`. So the function is deployed.
+- **Not verified (nothing here can read the project or its secrets):** whether migrations 0001 and 0002 are applied to the live database; whether the function secrets are set (`GEOZIPTAG_SIGNING_KEY`, `GEOZIPTAG_SIGNING_KEY_ID`, `GEOZIPTAG_PUBLIC_KEYS`, `GEOZIPTAG_CONSOLE_SECRET`, `GEOZIPTAG_CODE_PEPPER`, names from `index.ts`); whether the console has a registry entry and HMAC credential for it; whether any admin or app action works end to end (only the unauthenticated manifest and health calls were made).
+- **App side:** `web/camera.js` on `main` calls `redeem_code` and `check_entitlement` on this base URL (`ENTITLEMENT_BASE`). Whether those lines are in the Android 1.31 bundle or the live web update, and whether they work on a phone, is not verified.
+- **Manifest actions (read from the live manifest, 17):** admin reads `list_entitlements`, `get_entitlement`, `list_redeem_codes`, `list_redemptions`, `list_team_plans`, `list_team_members`; admin writes (propose then confirm) `grant_entitlement`, `revoke_entitlement`, `set_entitlement_enabled`, `create_redeem_code`, `set_redeem_code_enabled`, `change_team_plan`, `remove_team_member`; user actions `redeem_code`, `check_entitlement`, `get_public_keys`, `join_team`. Admin actions require the owner or operator role.
+- **Not in the console manifest:** stamping, attendance, group and QR photos, the shared team register (still the separate `geoziptag_*` RPCs on `sohum`) and wireless updates. These are in-app only. The manifest covers Pro, entitlements, redeem codes and team plans and members, and nothing else.
+- Original build plan (steps 1 to 4: migration, function code, secrets, deploy) was in the briefs below; the code exists and the function is deployed, but who applied the migration and set the secrets is not recorded here.
 
-## Step briefs (written 2026-11-28, not started)
+## Step briefs (written 2026-11-28; backend code now exists)
 
 - [docs/briefs/GEOZIPTAG_SERVICE_backend.md](docs/briefs/GEOZIPTAG_SERVICE_backend.md): `supabase/functions/geoziptag-actions` plus migration; what the owner creates, applies and deploys afterwards; the console flip checklist.
 - [docs/briefs/GEOZIPTAG_APP_frontend.md](docs/briefs/GEOZIPTAG_APP_frontend.md): redeem row, verify, daily check, grace, hide the banner, behind a flag; for the cloud GeoZipTag session or a step session. Part 2 (team sign-in) waits on how the app signs in to SoHum (open).
@@ -72,21 +74,21 @@ Full record and how to change it: [docs/DOMAINS_AND_EMAIL.md](docs/DOMAINS_AND_E
 
 ## Next
 
-1. Owner decisions (below), put to HQ. Desk · Console to be briefed by HQ on contracts#118 section 7 (registry entry, admin screens, HMAC credential); host of the actions service still open.
+1. Owner decisions (below), put to HQ. Desk · Console to be briefed by HQ on contracts#118 section 7 (registry entry, admin screens, HMAC credential); host of the actions service is the edge function (deployed).
 2. On decisions: Desk · Contracts merges the entitlement contract (draft is ready here); Desk · Console builds the admin screens and API; this desk then writes a brief for the app side (verify signed entitlement, hide the banner, redeem screen). Order: contract, console API + migration (applied only on the owner's word), app.
 3. Where Pro hooks in (from the handover, checked: `web/camera.js` "Banner ad (apps only)" and the `adShow`/`adHide` bridge calls; `dialog#settings` in `web/index.html` for a "Redeem code" row). A page-level entitlement check before `adShow` needs no native build, so the first app step can ship by wireless update (and preview channel first).
 4. Update `web/privacy.html` for whatever the redeem call sends before any app change ships.
 
 ## Blocked
 
-- Nothing built yet: waits on the owner (signing key, HMAC secret, migration and deploy decisions) and on a console entitlements API that does not exist yet.
+- Unknown, not blocked-by-nothing: whether the owner has applied the migrations and set the function secrets (signing key, console HMAC secret, code pepper); admin calls cannot be tested from here without the HMAC secret. Whether the console side (registry entry, admin screens) is wired is not recorded here.
 
 ## Waiting on the owner
 
-- Create the entitlement signing key (private half a managed secret; public half goes in the app); a migration and any deploy, each only on the owner's word through HQ.
+- Confirm which of these are done (the function is deployed, the rest is unknown to this desk): migrations 0001 and 0002 applied; signing key, key id, public keys, console secret and code pepper set as function secrets; public half of the signing key in the app build. Anything still to do happens only on the owner's word through HQ.
 - Later (step 3): store subscription products, price points, store server credentials.
 - Confirm the build order I assumed: step 1 codes, trials, admin grants; step 2 team plans and sign-in membership; step 3 store billing.
-- Not yet decided by anyone: host of the actions service (example: Supabase edge function `geoziptag-actions`); how signed-in joining reuses the register's team code.
+- Host of the actions service is decided: the Supabase edge function `geoziptag-actions`. Still open: how signed-in joining reuses the register's team code.
 
 ## Open pull requests
 
@@ -96,4 +98,4 @@ Full record and how to change it: [docs/DOMAINS_AND_EMAIL.md](docs/DOMAINS_AND_E
 
 ## Live
 
-Website at https://geoziptag.com (Cloudflare Pages, from `main`). Browser app at https://app.geoziptag.com and at https://sohum-digital-services.github.io/GeoZipTag/, and the wireless update channel (from `main`, GitHub Pages only). **Android is live on Google Play, India only** (confirmed 2026-12-06 from the owner's phone screenshots, signed in as a second Google account: public store page "GeoZiptag by SoHum" with an Install button, rated 3+, new screenshots; build 1.28, code 29 at that time; Play Console not opened from this desk). **Android 1.31 (code 32) is live on Google Play in India** (checked 2026-12-13 from the public store page: the "What's new" text matches the 1.31 notes; the version number was not read). 1.29 and 1.30 are superseded. Earlier issue: fresh installs of 1.28 showed "Update ready" at once because that build was older than the live web update (brief in [docs/briefs/GEOZIPTAG_ANDROID_update-prompt.md](docs/briefs/GEOZIPTAG_ANDROID_update-prompt.md)); 1.29's fix is in 1.31, but the error-after-tap cause is still unconfirmed and no phone test is recorded. iPhone: not on the App Store (sideload only; Apple Developer enrolment pending on the owner). The 1.31 bundle was checked for real AdMob IDs when built; whether Google has re-verified the new Play listing values is not known. Entitlements, codes and console integration: **nothing exists or is live.** Not yet a row in the master document's status table (3.1); HQ to add (rule 11).
+Website at https://geoziptag.com (Cloudflare Pages, from `main`). Browser app at https://app.geoziptag.com and at https://sohum-digital-services.github.io/GeoZipTag/, and the wireless update channel (from `main`, GitHub Pages only). **Android is live on Google Play, India only** (confirmed 2026-12-06 from the owner's phone screenshots, signed in as a second Google account: public store page "GeoZiptag by SoHum" with an Install button, rated 3+, new screenshots; build 1.28, code 29 at that time; Play Console not opened from this desk). **Android 1.31 (code 32) is live on Google Play in India** (checked 2026-12-13 from the public store page: the "What's new" text matches the 1.31 notes; the version number was not read). 1.29 and 1.30 are superseded. Earlier issue: fresh installs of 1.28 showed "Update ready" at once because that build was older than the live web update (brief in [docs/briefs/GEOZIPTAG_ANDROID_update-prompt.md](docs/briefs/GEOZIPTAG_ANDROID_update-prompt.md)); 1.29's fix is in 1.31, but the error-after-tap cause is still unconfirmed and no phone test is recorded. iPhone: not on the App Store (sideload only; Apple Developer enrolment pending on the owner). The 1.31 bundle was checked for real AdMob IDs when built; whether Google has re-verified the new Play listing values is not known. Entitlements, codes and console integration: **the `geoziptag-actions` function is deployed and its manifest and health answer (checked 2026-12-13); whether it is set up and used end to end is not verified** (see the Actions service section). Not yet a row in the master document's status table (3.1); HQ to add (rule 11).
