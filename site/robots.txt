@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://geoziptag.sohum.cc/sitemap.xml
