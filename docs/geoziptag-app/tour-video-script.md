@@ -154,8 +154,8 @@ GeoZiptag stamps every photo with the place, address, map, date and time, and re
 గమనిక: ఈ వీడియోలోని వ్యక్తులు, పేర్లు, ఫోటోలు డెమో కోసం మాత్రమే; ఫోటోలు AI తయారుచేసినవి.
 Note: the people, names and photos in this video are demo data only; the photos are AI-generated.
 
-Website: https://geoziptag.sohum.cc
-Contact: info@sohum.cc
+Website: https://geoziptag.com
+Contact: support@geoziptag.com
 Made by SoHum Digital Services. Click. Tag. Share.
 ```
 
@@ -175,7 +175,7 @@ Made by SoHum Digital Services. Click. Tag. Share.
 
 **Tags:** GeoZiptag, GPS camera, photo attendance, GPS map camera, attendance app, geotag photo, timestamp camera, Telugu, SoHum
 
-**Pinned comment:** `Questions? info@sohum.cc. The app is in testing and is not on the public stores yet.`
+**Pinned comment:** `Questions? support@geoziptag.com. The app is in testing and is not on the public stores yet.`
 
 **Audience setting:** not made for kids. **Captions:** upload the Telugu transcript above as the Telugu captions, and the English text as English captions; both are easy to turn into subtitle files once the final timings exist.
 
