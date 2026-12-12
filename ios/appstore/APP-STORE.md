@@ -10,8 +10,8 @@ The app is published by **SoHum Digital Services**. Wording follows `android/pla
 | SKU (your own label, never shown) | `geoziptag-ios` |
 | Version in the project | 1.25 (build 26) in `ios/project.yml`; raise the build number for every upload |
 | Privacy policy URL | https://sohum-digital-services.github.io/GeoZipTag/privacy.html |
-| Support URL (required) | https://geoziptag.sohum.cc/contact/ |
-| Marketing URL | https://geoziptag.sohum.cc |
+| Support URL (required) | https://geoziptag.com/contact/ |
+| Marketing URL | https://geoziptag.com |
 | Copyright | 2026 SoHum Digital Services |
 | Price | Free, with one banner ad (Google AdMob) |
 
@@ -124,7 +124,7 @@ identifier for tracking, so answer **No** to tracking. If a prompt is added late
 ## 6. App Review Information
 
 - Sign-in required: **No**. Nothing needs a demo account.
-- Contact: name, phone and info@sohum.cc (the reviewer may call).
+- Contact: name, phone and support@geoziptag.com (the reviewer may call).
 - Notes:
 ```
 GeoZiptag has no accounts. All features work without signing in.

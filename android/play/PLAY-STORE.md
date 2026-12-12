@@ -8,7 +8,7 @@ Everything to copy into Play Console. The app is published by **SoHum Digital Se
 | Upload file | `GeoZipTag.aab`, built with `android/build-aab.sh` |
 | Version | 1.31 (version code 32, built with the real AdMob IDs) |
 | Privacy policy URL | https://sohum-digital-services.github.io/GeoZipTag/privacy.html |
-| Website | https://geoziptag.sohum.cc |
+| Website | https://geoziptag.com |
 | Icon (512 × 512) | `play-icon-512.png` |
 | Feature graphic (1024 × 500) | `feature-graphic.png` |
 
@@ -21,7 +21,7 @@ Everything to copy into Play Console. The app is published by **SoHum Digital Se
      can publish to everyone straight away.
    - **Personal**: faster to open, but Google requires a **closed test with at least 12 testers for
      14 days in a row** before the app can go to production.
-3. Developer name: **SoHum Digital Services**. Website: **https://geoziptag.sohum.cc**.
+3. Developer name: **SoHum Digital Services**. Website: **https://geoziptag.com**.
 4. Pay the one-time US$25 fee and finish identity verification (ID card, and for Organization the D-U-N-S
    details). Google also asks you to verify a contact phone and email, and to sign in to the Play Console
    app on an Android phone.
@@ -131,7 +131,7 @@ GeoZiptag is made by SoHum Digital Services.
   6. A video with the stamp
 
 **Category**: Photography · **Tags**: Camera, Photography, Productivity
-**Contact details**: email (required; shown publicly), website https://geoziptag.sohum.cc
+**Contact details**: email (required; shown publicly) support@geoziptag.com, website https://geoziptag.com
 
 ## 5. App content (Policy → App content)
 
