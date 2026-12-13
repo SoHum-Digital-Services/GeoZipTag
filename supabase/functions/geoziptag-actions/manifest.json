@@ -1,6 +1,6 @@
 {
   "product": "geoziptag",
-  "version": "1.1",
+  "version": "1.2",
   "display": {
     "name_en": "GeoZipTag",
     "category": "Apps",
@@ -54,6 +54,22 @@
           },
           "cursor": {
             "type": "string"
+          },
+          "store_state": {
+            "enum": [
+              "purchased",
+              "voided"
+            ]
+          },
+          "purchase_ref": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{12}$"
+          },
+          "device_class": {
+            "enum": [
+              "phone",
+              "tablet"
+            ]
           }
         },
         "required": [],
@@ -639,10 +655,74 @@
       "assistant": false
     },
     {
+      "name": "verify_store_purchase",
+      "kind": "write",
+      "scope": "user",
+      "description": "App only (0.2). After the Google Play purchase sheet completes, to restore a purchase on a new install, or (with move true, only after the person taps Move Pro) to take over the place of the same device class, the app sends the purchase token and its device class. The server verifies it with Google, acknowledges it and gives the install one of the purchase's two places: one phone and one tablet. A place already held by another install answers SLOT_TAKEN unless move is true. Returns a signed entitlement with source store. Not propose and confirm: the Play purchase sheet, shown by Google, is the money confirmation and SoHum never takes payment; a repeat by the same install with the same token returns the same entitlement (idempotent). Carries method and path like redeem_code.",
+      "method": "POST",
+      "path": "/geoziptag-actions/verify_store_purchase",
+      "params_schema": {
+        "type": "object",
+        "description": "Body of verify_store_purchase (0.2). Sent by the app after the store's purchase sheet completed, to restore a purchase on a new install, and, only after the person taps 'Move Pro to this phone' (or tablet), with move true. The purchase token is a credential for the store's API: never logged, never returned, never shown.",
+        "required": [
+          "install_id",
+          "platform",
+          "product_id",
+          "purchase_token",
+          "device_class"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "install_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Random, made by the app once. Not a hardware, advertising or account id."
+          },
+          "platform": {
+            "enum": [
+              "google"
+            ],
+            "description": "Google Play only in this version. Apple (a value already in store.platform) is a later, additive widening."
+          },
+          "product_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "The product the store reports for the purchase. The server accepts only the product ids it is configured with; the id and the price are set in the store's console, not in this contract."
+          },
+          "purchase_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "writeOnly": true,
+            "description": "The token the store gave the app for the purchase. Never logged."
+          },
+          "device_class": {
+            "enum": [
+              "phone",
+              "tablet"
+            ],
+            "description": "The kind of device this install is on, decided by the app: tablet when the smallest screen width is 600 dp or more, otherwise phone, and phone when it cannot tell (docs/GEOZIPTAG_ENTITLEMENT_SHAPE.md section 9.2). The app reports it; the server cannot check it. A desktop computer sends no request: it needs no place."
+          },
+          "move": {
+            "type": "boolean",
+            "default": false,
+            "description": "True only when the person has just tapped 'Move Pro to this phone' (or tablet) in the app and the last answer was SLOT_TAKEN. The server then takes the place of this class from the install that holds it. Never set by the app on its own; a request without it never takes a place from another install."
+          }
+        }
+      },
+      "returns": "sohum.geoziptag.entitlement.signed/1",
+      "requires": {
+        "auth": false,
+        "roles": []
+      },
+      "assistant": false
+    },
+    {
       "name": "check_entitlement",
       "kind": "read",
       "scope": "user",
-      "description": "App only. About once a day the app asks for a fresh signed entitlement for its install id; a signed-in team member also sends the SoHum bearer token so the team's plan applies. Replies with a signed entitlement, or none.",
+      "description": "App only. About once a day the app asks for a fresh signed entitlement for its install id; a signed-in team member also sends the SoHum bearer token so the team's plan applies. Replies with a signed entitlement, or none. For an install with a store entitlement the server also re-validates the purchase with the store at most once a day; a refunded or cancelled purchase ends the entitlement.",
       "method": "POST",
       "path": "/geoziptag-actions/check_entitlement",
       "params_schema": {
@@ -660,7 +740,7 @@
             "type": "string",
             "maxLength": 8192,
             "writeOnly": true,
-            "description": "Later (store billing is not in the first build). The store's receipt or purchase token for the server to verify. Never logged."
+            "description": "Superseded in 0.2 by verify_store_purchase, which carries the token and the product id. Still allowed so no 0.1 client breaks; the server ignores it. Never logged."
           }
         },
         "description": "The daily re-check. For a signed-in team member the app also sends the SoHum bearer token in the Authorization header (not in the body); the server then adds the team's plan to what it signs. Without a token only the install's own entitlement applies."

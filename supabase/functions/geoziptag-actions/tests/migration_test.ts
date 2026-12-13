@@ -14,7 +14,7 @@ Deno.test({
       const rls =
         await sql`select count(*)::int as n from pg_tables where schemaname = 'geoziptag' and rowsecurity`
       const pol = await sql`select count(*)::int as n from pg_policies where schemaname = 'geoziptag'`
-      assertEquals([rls[0].n, pol[0].n], [9, 0])
+      assertEquals([rls[0].n, pol[0].n], [11, 0])
       await migrateDown(sql)
       assertEquals(await has(), false)
       await migrateUp(sql)

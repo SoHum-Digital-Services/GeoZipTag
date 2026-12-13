@@ -8,6 +8,7 @@ import { type Config } from '../context.ts'
 import { makeSigner } from '../signing.ts'
 import type { Store } from '../store.ts'
 import { b64url } from '../util.ts'
+import { FakePlay } from './fake_play.ts'
 import { MemoryStore } from './memory_store.ts'
 import { errorsFor, type Shape } from './schemas.ts'
 
@@ -35,6 +36,7 @@ export interface Env {
   clock: { now: Date }
   config: Config
   keys: Awaited<ReturnType<typeof makeKeys>>
+  play: FakePlay
   handle: (req: Request) => Promise<Response>
   addTeam(id: string, name: string, code: string): Promise<void>
   dump(): Promise<string>
@@ -78,7 +80,10 @@ export async function makeEnv(
 ): Promise<Env> {
   const keys = await makeKeys()
   const clock = { now: new Date(NOW) }
+  const play = new FakePlay()
   const config: Config = {
+    play: { client: play, productIds: ['remove_ads'] },
+    purchaseKey: btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))),
     consoleSecret: SECRET,
     pepper: PEPPER,
     signer: makeSigner(keys.privateB64, 'k-test'),
@@ -109,6 +114,7 @@ export async function makeEnv(
     clock,
     config,
     keys,
+    play,
     handle,
     addTeam: async (id, name, code) => {
       if (mem) mem.state.teams.push({ team_id: id, name, code })

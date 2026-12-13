@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/SoHum-Digital-Services/sohum-contracts/schemas/sohum-geoziptag-entitlement.schema.json",
   "title": "sohum.geoziptag.entitlement/1",
-  "description": "A GeoZipTag Pro entitlement. The root is the stored record the console reads and changes. $defs/payload is what the server signs for the app, $defs/signed is the signed envelope the app receives, $defs/public_keys is the key set, and $defs/redeem_request, $defs/check_request and $defs/join_request are the app's calls. Carries no name, email, phone, location or advertising id. See docs/GEOZIPTAG_ENTITLEMENT_SHAPE.md.",
+  "description": "A GeoZipTag Pro entitlement. The root is the stored record the console reads and changes. $defs/payload is what the server signs for the app, $defs/signed is the signed envelope the app receives, $defs/public_keys is the key set, and $defs/redeem_request, $defs/check_request, $defs/join_request and $defs/verify_store_purchase_request are the app's calls. Carries no name, email, phone, location or advertising id. See docs/GEOZIPTAG_ENTITLEMENT_SHAPE.md.",
   "$ref": "#/$defs/record",
   "$defs": {
     "subject": {
@@ -37,14 +37,15 @@
         "team",
         "admin"
       ],
-      "description": "coupon: from a redeem code (first build). trial: a free trial from a redeem code (first build). admin: granted by hand in the console (first build). team: inherited from a team plan by a signed-in member. paid: sold outside the app and granted by an admin; kept in the shape, not in the first build. store: bought through Apple or Google in-app billing; later, not in the first build (the owner's order, 2026-11-28)."
+      "description": "coupon: from a redeem code (first build). trial: a free trial from a redeem code (first build). admin: granted by hand in the console (first build). team: inherited from a team plan by a signed-in member. paid: sold outside the app and granted by an admin; kept in the shape, not used by the app. store: bought through in-app billing and verified by the server with the store; Google Play first (0.2, decided 2026-12-13), Apple later."
     },
     "store": {
       "type": "object",
-      "description": "Only when source is store. The server verified the purchase with the store. No card, Apple ID or Google account data is kept.",
+      "description": "Only when source is store. The server verified the purchase with the store. No card, Apple ID or Google account data is kept, and the purchase token itself is never part of this shape (docs/GEOZIPTAG_ENTITLEMENT_SHAPE.md section 9). 0.2 adds purchase_ref, device_class, state, voided_at, checked_at and moved_at. One purchase has two places: one phone and one tablet; each record is the place one install holds.",
       "required": [
         "platform",
-        "product_id"
+        "product_id",
+        "device_class"
       ],
       "additionalProperties": false,
       "properties": {
@@ -57,7 +58,56 @@
         "product_id": {
           "type": "string",
           "maxLength": 120
+        },
+        "purchase_ref": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{12}$",
+          "description": "Added 0.2. An opaque reference the server derives from the purchase (the first 12 hex characters of a keyed hash), so an operator can tell which installs share one purchase. It is not the purchase token and cannot be turned back into it."
+        },
+        "state": {
+          "enum": [
+            "purchased",
+            "voided"
+          ],
+          "description": "Added 0.2. purchased: the store reports the purchase as paid and kept. voided: the store reports it refunded, charged back or cancelled; the entitlement has ended."
+        },
+        "voided_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Added 0.2. When the server found the purchase voided (not when the store voided it). Present only when state is voided."
+        },
+        "checked_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Added 0.2. When the server last validated the purchase with the store."
+        },
+        "device_class": {
+          "enum": [
+            "phone",
+            "tablet"
+          ],
+          "description": "Added 0.2. The place this record holds under the purchase: one phone and one tablet at most. Decided by the app when it asked (section 9.1) and kept for the life of the record; an install never holds both places."
+        },
+        "moved_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Added 0.2. When the person moved Pro to another install of the same class, which ended this record (its ends_at is the same time). Present only on the record that was moved away from."
         }
+      },
+      "if": {
+        "properties": {
+          "state": {
+            "const": "voided"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "required": [
+          "voided_at"
+        ]
       }
     },
     "record": {
@@ -136,7 +186,26 @@
           "maxLength": 80,
           "description": "The team a plan or an inherited entitlement comes from (source team)."
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "store"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "required": [
+              "store"
+            ]
+          }
+        }
+      ]
     },
     "payload": {
       "type": "object",
@@ -335,10 +404,10 @@
           "type": "string",
           "maxLength": 8192,
           "writeOnly": true,
-          "description": "Later (store billing is not in the first build). The store's receipt or purchase token for the server to verify. Never logged."
+          "description": "Superseded in 0.2 by verify_store_purchase, which carries the token and the product id. Still allowed so no 0.1 client breaks; the server ignores it. Never logged."
         }
       },
-      "description": "The daily re-check. For a signed-in team member the app also sends the SoHum bearer token in the Authorization header (not in the body); the server then adds the team's plan to what it signs. Without a token only the install's own entitlement applies."
+      "description": "The daily re-check. For a signed-in team member the app also sends the SoHum bearer token in the Authorization header (not in the body); the server then adds the team's plan to what it signs. Without a token only the install's own entitlement applies. For an install with a store entitlement the server also re-validates the purchase with the store when its last validation is more than 24 hours old (docs/GEOZIPTAG_ENTITLEMENT_SHAPE.md section 9); the app sends nothing extra."
     },
     "join_request": {
       "type": "object",
@@ -356,6 +425,56 @@
         "team_code": {
           "type": "string",
           "maxLength": 40
+        }
+      }
+    },
+    "verify_store_purchase_request": {
+      "type": "object",
+      "description": "Body of verify_store_purchase (0.2). Sent by the app after the store's purchase sheet completed, to restore a purchase on a new install, and, only after the person taps 'Move Pro to this phone' (or tablet), with move true. The purchase token is a credential for the store's API: never logged, never returned, never shown.",
+      "required": [
+        "install_id",
+        "platform",
+        "product_id",
+        "purchase_token",
+        "device_class"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "install_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Random, made by the app once. Not a hardware, advertising or account id."
+        },
+        "platform": {
+          "enum": [
+            "google"
+          ],
+          "description": "Google Play only in this version. Apple (a value already in store.platform) is a later, additive widening."
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "The product the store reports for the purchase. The server accepts only the product ids it is configured with; the id and the price are set in the store's console, not in this contract."
+        },
+        "purchase_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "writeOnly": true,
+          "description": "The token the store gave the app for the purchase. Never logged."
+        },
+        "device_class": {
+          "enum": [
+            "phone",
+            "tablet"
+          ],
+          "description": "The kind of device this install is on, decided by the app: tablet when the smallest screen width is 600 dp or more, otherwise phone, and phone when it cannot tell (docs/GEOZIPTAG_ENTITLEMENT_SHAPE.md section 9.2). The app reports it; the server cannot check it. A desktop computer sends no request: it needs no place."
+        },
+        "move": {
+          "type": "boolean",
+          "default": false,
+          "description": "True only when the person has just tapped 'Move Pro to this phone' (or tablet) in the app and the last answer was SLOT_TAKEN. The server then takes the place of this class from the install that holds it. Never set by the app on its own; a request without it never takes a place from another install."
         }
       }
     }

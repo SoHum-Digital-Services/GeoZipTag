@@ -1,6 +1,7 @@
 // The router: URL and method to action, authentication, envelope. Everything below is built from the manifest.
 import manifest from './manifest.json' with { type: 'json' }
 import { checkEntitlement, getPublicKeys, joinTeam, redeemCode } from './actions/app.ts'
+import { verifyStorePurchase } from './actions/purchase.ts'
 import { reads } from './actions/reads.ts'
 import { writes } from './actions/writes.ts'
 import { type Ctx, type Deps, VERSION } from './context.ts'
@@ -227,6 +228,7 @@ export function createHandler(deps: Deps) {
     c.body = validate(action.params_schema, parseJson(body))
     if (name === 'redeem_code') return ok(await redeemCode(c))
     if (name === 'check_entitlement') return ok(await checkEntitlement(c))
+    if (name === 'verify_store_purchase') return ok(await verifyStorePurchase(c))
     return ok(await joinTeam(c))
   }
 

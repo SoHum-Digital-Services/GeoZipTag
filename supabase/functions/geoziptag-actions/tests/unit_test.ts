@@ -9,7 +9,8 @@ import { makeKeys } from './helpers.ts'
 
 Deno.test('S1 manifest.json equals the contract example; examples validate against the schemas', () => {
   assertEquals(manifest, readContractJson('geoziptag-manifest.example.json'))
-  assertEquals((manifest.actions as unknown[]).length, 17)
+  assertEquals((manifest.actions as unknown[]).length, 18)
+  assertEquals(manifest.version, '1.2')
   const live = Deno.env.get('SOHUM_CONTRACTS_DIR')
   if (live) {
     assertEquals(
@@ -26,6 +27,11 @@ Deno.test('S1 manifest.json equals the contract example; examples validate again
     ['redemption.example.json', 'redemption'],
     ['team-plan.example.json', 'team_plan'],
     ['team-member.example.json', 'team_member'],
+    ['entitlement.store.example.json', 'entitlement'],
+    ['entitlement.store-moved.example.json', 'entitlement'],
+    ['entitlement.store-voided.example.json', 'entitlement'],
+    ['verify-store-purchase-request.example.json', 'entitlement#verify_store_purchase_request'],
+    ['verify-store-purchase-request.move.example.json', 'entitlement#verify_store_purchase_request'],
   ]
   for (const [f, shape] of table) {
     assertEquals(errorsFor(shape, readContractJson(`sohum-geoziptag-${f}`)), [], f)
