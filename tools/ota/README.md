@@ -1,6 +1,6 @@
 # Wireless app updates
 
-**Two channels.** Pushes to `main` publish the live update; pushes to any other branch publish a separate preview
+**Two channels.** Pushes to `main` publish the live update; pushes to a branch named `preview/<topic>` publish a separate preview
 (`/preview/ota/`, labelled `-preview`). A phone follows the preview only with Settings → App updates → Preview
 versions on (app builds Android 1.23+, iPhone 1.24+). Each channel keeps its own downloads on the phone.
 

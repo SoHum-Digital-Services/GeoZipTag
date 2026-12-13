@@ -1,12 +1,13 @@
 # Publishes the browser version of the app and the signed wireless update to GitHub Pages (the gh-pages branch).
 #   main            -> the live site and the live update (what installed apps follow)
-#   any other branch -> /preview/ (a separate site and update; phones follow it only with Settings > Preview versions)
+#   preview/**       -> /preview/ (a separate site and update; phones follow it only with Settings > Preview versions)
+#   any other branch -> nothing is published (name a branch preview/<topic> to try it on a phone)
 # Each run keeps the other half as it was. Setup: see tools/ota/README.md.
 name: Publish web app and app updates
 
 on:
   push:
-    branches: [main, "claude/**"]
+    branches: [main, "preview/**"]
     paths:
       - "web/**"
       - "android/ota-min-apk.txt"
