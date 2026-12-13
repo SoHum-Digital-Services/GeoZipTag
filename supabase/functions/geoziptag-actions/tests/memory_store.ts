@@ -9,9 +9,12 @@ import {
   type MemberRow,
   type Page,
   type PageArgs,
+  type PlaceRow,
   type ProposalRow,
+  type PurchaseRow,
   type RedemptionRow,
   type Store,
+  type StoreBlock,
   type TeamPlanRow,
   type TeamRow,
   type Tx,
@@ -22,6 +25,8 @@ export interface MemoryState {
   codes: CodeRow[]
   redemptions: RedemptionRow[]
   members: MemberRow[]
+  purchases: PurchaseRow[]
+  places: PlaceRow[]
   proposals: ProposalRow[]
   idempotency: Map<string, unknown>
   requestIds: Map<string, Date>
@@ -35,6 +40,8 @@ export const emptyState = (): MemoryState => ({
   codes: [],
   redemptions: [],
   members: [],
+  purchases: [],
+  places: [],
   proposals: [],
   idempotency: new Map(),
   requestIds: new Map(),
@@ -135,7 +142,16 @@ class MemTx implements Tx {
     return Promise.resolve(rows[0] ? clone(rows[0]) : null)
   }
   listEntitlements(
-    f: { subject_kind?: string; subject_id?: string; source?: string; enabled?: boolean; active_at?: Date },
+    f: {
+      subject_kind?: string
+      subject_id?: string
+      source?: string
+      enabled?: boolean
+      active_at?: Date
+      store_state?: string
+      purchase_ref?: string
+      device_class?: string
+    },
     args: PageArgs,
   ) {
     let rows = this.s.entitlements.filter((e) =>
@@ -144,11 +160,67 @@ class MemTx implements Tx {
       (f.source === undefined || e.source === f.source) &&
       (f.enabled === undefined || e.enabled === f.enabled) &&
       (f.active_at === undefined ||
-        (e.starts_at <= f.active_at && (e.ends_at === null || e.ends_at > f.active_at)))
+        (e.starts_at <= f.active_at && (e.ends_at === null || e.ends_at > f.active_at))) &&
+      (f.store_state === undefined || e.store?.state === f.store_state) &&
+      (f.purchase_ref === undefined || e.store?.purchase_ref === f.purchase_ref) &&
+      (f.device_class === undefined || e.store?.device_class === f.device_class)
     )
     rows = newestFirst(rows, (r) => r.created_at, decodeCursor(args.cursor))
     const p = page(rows.slice(0, args.limit + 1), args, (r) => [r.created_at.toISOString(), r.id])
     return Promise.resolve({ ...p, items: p.items.map(clone) })
+  }
+
+  setEntitlementStore(id: string, store: StoreBlock) {
+    this.s.entitlements.find((x) => x.id === id)!.store = clone(store)
+    return Promise.resolve()
+  }
+
+  getPurchaseByHash(hash: string) {
+    const p = this.s.purchases.find((x) => x.token_hash === hash)
+    return Promise.resolve(p ? clone(p) : null)
+  }
+  getPurchase(id: string) {
+    const p = this.s.purchases.find((x) => x.id === id)
+    return Promise.resolve(p ? clone(p) : null)
+  }
+  insertPurchase(p: PurchaseRow) {
+    if (!this.s.purchases.some((x) => x.token_hash === p.token_hash)) this.s.purchases.push(clone(p))
+    return Promise.resolve()
+  }
+  updatePurchase(id: string, patch: Partial<PurchaseRow>) {
+    Object.assign(this.s.purchases.find((x) => x.id === id)!, clone(patch))
+    return Promise.resolve()
+  }
+  heldPlaces(purchaseId: string) {
+    return Promise.resolve(
+      this.s.places.filter((x) => x.purchase_id === purchaseId && x.released_at === null).map(clone),
+    )
+  }
+  heldPlacesForInstall(installId: string) {
+    return Promise.resolve(
+      this.s.places.filter((x) => x.install_id === installId && x.released_at === null).map(clone),
+    )
+  }
+  placeForEntitlement(entitlementId: string) {
+    const p = this.s.places.find((x) => x.entitlement_id === entitlementId)
+    return Promise.resolve(p ? clone(p) : null)
+  }
+  insertPlace(p: PlaceRow) {
+    // The same two rules the database enforces with partial unique indexes.
+    if (
+      this.s.places.some((x) =>
+        x.released_at === null && x.purchase_id === p.purchase_id &&
+        (x.device_class === p.device_class || x.install_id === p.install_id)
+      )
+    ) throw new Error('place already held')
+    this.s.places.push(clone(p))
+    return Promise.resolve()
+  }
+  releasePlace(id: string, at: Date, reason: 'moved' | 'voided' | 'revoked') {
+    const p = this.s.places.find((x) => x.id === id)!
+    p.released_at = new Date(at)
+    p.release_reason = reason
+    return Promise.resolve()
   }
 
   insertCode(c: CodeRow) {
@@ -306,6 +378,8 @@ export class MemoryStore implements Store {
       codes: s.codes.length,
       redemptions: s.redemptions.length,
       members: s.members.length,
+      purchases: s.purchases.length,
+      places: s.places.length,
     }
   }
 }

@@ -11,9 +11,12 @@ import {
   type MemberRow,
   type Page,
   type PageArgs,
+  type PlaceRow,
   type ProposalRow,
+  type PurchaseRow,
   type RedemptionRow,
   type Store,
+  type StoreBlock,
   type TeamPlanRow,
   type TeamRow,
   type Tx,
@@ -88,7 +91,7 @@ class PgTx implements Tx {
       (id, subject_kind, subject_id, plan, source, starts_at, ends_at, enabled, redeemed_code_id, team_id, store, note, created_at, created_by)
       values (${e.id}, ${e.subject_kind}, ${e.subject_id}, ${e.plan}, ${e.source}, ${e.starts_at}, ${e.ends_at}, ${e.enabled},
         ${e.redeemed_code_id}, ${e.team_id}, ${
-      e.store ? this.q.json(e.store) : null
+      e.store ? this.q.json(e.store as unknown as postgres.JSONValue) : null
     }, ${e.note}, ${e.created_at}, ${e.created_by})`
   }
   async getEntitlement(id: string, l: boolean) {
@@ -115,7 +118,16 @@ class PgTx implements Tx {
     return (r[0] as unknown as EntitlementRow) ?? null
   }
   async listEntitlements(
-    f: { subject_kind?: string; subject_id?: string; source?: string; enabled?: boolean; active_at?: Date },
+    f: {
+      subject_kind?: string
+      subject_id?: string
+      source?: string
+      enabled?: boolean
+      active_at?: Date
+      store_state?: string
+      purchase_ref?: string
+      device_class?: string
+    },
     args: PageArgs,
   ) {
     const c = decodeCursor(args.cursor) as [string, string] | null
@@ -130,9 +142,79 @@ class PgTx implements Tx {
         ? q`and starts_at <= ${f.active_at} and (ends_at is null or ends_at > ${f.active_at})`
         : q``
     }
+      ${f.store_state !== undefined ? q`and store->>'state' = ${f.store_state}` : q``}
+      ${f.purchase_ref !== undefined ? q`and store->>'purchase_ref' = ${f.purchase_ref}` : q``}
+      ${f.device_class !== undefined ? q`and store->>'device_class' = ${f.device_class}` : q``}
       ${c ? q`and (created_at, id) < (${new Date(c[0])}, ${c[1]}::uuid)` : q``}
       order by created_at desc, id desc limit ${args.limit + 1}`
     return pageOf(rows as unknown as EntitlementRow[], args, (r) => [iso(r.created_at), r.id])
+  }
+
+  async setEntitlementStore(id: string, store: StoreBlock) {
+    await this.q`update geoziptag.entitlements set store = ${
+      this.q.json(store as unknown as postgres.JSONValue)
+    }
+      where id = ${id}`
+  }
+
+  async getPurchaseByHash(hash: string, l: boolean) {
+    const r = await this.q`select * from geoziptag.store_purchases where token_hash = ${hash} ${
+      lock(l, this.q)
+    }`
+    return (r[0] as unknown as PurchaseRow) ?? null
+  }
+  async getPurchase(id: string, l: boolean) {
+    const r = await this.q`select * from geoziptag.store_purchases where id = ${id} ${lock(l, this.q)}`
+    return (r[0] as unknown as PurchaseRow) ?? null
+  }
+  async insertPurchase(p: PurchaseRow) {
+    await this.q`insert into geoziptag.store_purchases
+      (id, platform, product_id, token_hash, purchase_ref, token_enc, state, checked_at, voided_at, token_deleted_at, created_at)
+      values (${p.id}, ${p.platform}, ${p.product_id}, ${p.token_hash}, ${p.purchase_ref}, ${p.token_enc}, ${p.state},
+        ${p.checked_at}, ${p.voided_at}, ${p.token_deleted_at}, ${p.created_at})
+      on conflict (token_hash) do nothing`
+  }
+  async updatePurchase(
+    id: string,
+    patch: Partial<
+      Pick<PurchaseRow, 'state' | 'checked_at' | 'voided_at' | 'token_enc' | 'token_deleted_at'>
+    >,
+  ) {
+    await this.q`update geoziptag.store_purchases set
+        state = coalesce(${patch.state ?? null}, state),
+        checked_at = coalesce(${patch.checked_at ?? null}::timestamptz, checked_at),
+        voided_at = case when ${'voided_at' in patch} then ${
+      patch.voided_at ?? null
+    }::timestamptz else voided_at end,
+        token_enc = case when ${'token_enc' in patch} then ${patch.token_enc ?? null} else token_enc end,
+        token_deleted_at = case when ${'token_deleted_at' in patch} then ${
+      patch.token_deleted_at ?? null
+    }::timestamptz else token_deleted_at end
+      where id = ${id}`
+  }
+  async heldPlaces(purchaseId: string) {
+    const r = await this
+      .q`select * from geoziptag.store_places where purchase_id = ${purchaseId} and released_at is null`
+    return r as unknown as PlaceRow[]
+  }
+  async heldPlacesForInstall(installId: string) {
+    const r = await this
+      .q`select * from geoziptag.store_places where install_id = ${installId} and released_at is null`
+    return r as unknown as PlaceRow[]
+  }
+  async placeForEntitlement(entitlementId: string) {
+    const r = await this.q`select * from geoziptag.store_places where entitlement_id = ${entitlementId}`
+    return (r[0] as unknown as PlaceRow) ?? null
+  }
+  async insertPlace(p: PlaceRow) {
+    await this.q`insert into geoziptag.store_places
+      (id, purchase_id, device_class, install_id, entitlement_id, held_at, released_at, release_reason)
+      values (${p.id}, ${p.purchase_id}, ${p.device_class}, ${p.install_id}, ${p.entitlement_id}, ${p.held_at},
+        ${p.released_at}, ${p.release_reason})`
+  }
+  async releasePlace(id: string, at: Date, reason: 'moved' | 'voided' | 'revoked') {
+    await this
+      .q`update geoziptag.store_places set released_at = ${at}, release_reason = ${reason} where id = ${id}`
   }
 
   async insertCode(c: CodeRow) {

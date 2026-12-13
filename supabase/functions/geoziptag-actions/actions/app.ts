@@ -1,56 +1,17 @@
 // The four app (public) actions. No console credential here: rate limits protect redeem and check, and join_team needs a
 // verified SoHum token. Redeem and join are not propose/confirm (pressing the button is the confirmation).
-import type { Config, Ctx, Deps } from '../context.ts'
+import type { Config } from '../context.ts'
 import { normaliseCode } from '../codes.ts'
 import { keyedHash } from '../signing.ts'
-import type { Store } from '../store.ts'
 import { addDays, fail } from '../util.ts'
-import { memberRecord, notConfigured, resolveForInstall } from './common.ts'
+import { memberRecord, notConfigured } from './common.ts'
+import { revalidateStore } from './purchase.ts'
+import { type AppCall, appCtx, rateLimit, signedOrNull } from './support.ts'
 
-const HOUR_MS = 3_600_000
+export type { AppCall } from './support.ts'
 
 /** One generic error for an unknown, expired, disabled or used-up code, so codes cannot be probed. */
 const invalidCode = () => fail(422, 'INVALID_CODE', 'That code is not valid.')
-
-/**
- * Counts this call against each bucket in its own committed transaction (a rejected call must still count, so this
- * cannot share the main transaction, which rolls back on an error). Throws 429 if any bucket is over its limit.
- */
-async function rateLimit(store: Store, now: Date, buckets: [string, number][]) {
-  const windowStart = new Date(Math.floor(now.getTime() / HOUR_MS) * HOUR_MS)
-  const over = await store.tx(async (tx) => {
-    if (Math.random() < 0.02) await tx.prune(new Date(now.getTime() - 2 * HOUR_MS))
-    let exceeded = false
-    for (const [bucket, max] of buckets) if ((await tx.bump(bucket, windowStart)) > max) exceeded = true
-    return exceeded
-  })
-  if (over) throw fail(429, 'RATE_LIMITED', 'Too many requests. Try again later.')
-}
-
-export interface AppCall {
-  deps: Deps
-  now: Date
-  body: Record<string, unknown>
-  /** Raw source address, used only to key a rate-limit counter (as a keyed hash); never stored. */
-  ip: string
-  bearer: string | null
-}
-
-async function signedOrNull(config: Config, ctx: Ctx, installId: string, accountId?: string) {
-  const signable = await resolveForInstall(ctx, installId, accountId)
-  if (!signable) return null
-  if (!config.signer) throw notConfigured('The signing key')
-  return await config.signer.sign(signable, ctx.now)
-}
-
-const appCtx = (c: AppCall, tx: Ctx['tx']): Ctx => ({
-  tx,
-  now: c.now,
-  actor: 'app',
-  role: 'app',
-  requestId: '-',
-  config: c.deps.config,
-})
 
 export async function redeemCode(c: AppCall) {
   const { config, store } = c.deps
@@ -116,7 +77,9 @@ export async function checkEntitlement(c: AppCall) {
     [`check:i:${await keyedHash(config.pepper, 'install', installId)}`, 60],
     [`check:ip:${await keyedHash(config.pepper, 'ip', c.ip)}`, 600],
   ])
-  // store_receipt is ignored in this step (store billing is later) and is never logged.
+  // store_receipt is ignored: a purchase reaches the service only through verify_store_purchase, and it is never logged.
+  // A store purchase older than 24 hours since its last check is asked about again first (never removes Pro on an outage).
+  await revalidateStore(c, installId)
   // A token that does not verify is treated as no token: the install's own entitlement still applies.
   const accountId = c.bearer ? await verifyToken(c.bearer) : null
   return await store.tx((tx) => signedOrNull(config, appCtx(c, tx), installId, accountId ?? undefined))

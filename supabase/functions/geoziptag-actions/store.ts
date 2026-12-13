@@ -2,6 +2,45 @@
 // (parameterised SQL only); tests/memory_store.ts is an in-memory implementation of the same interface.
 import type { Source, SubjectKind } from './signing.ts'
 
+/** The `store` block of an entitlement (contract 0.2). Never holds a purchase token. Dates are ISO strings. */
+export interface StoreBlock {
+  platform: string
+  product_id: string
+  purchase_ref?: string
+  device_class?: 'phone' | 'tablet'
+  state?: 'purchased' | 'voided'
+  voided_at?: string
+  checked_at?: string
+  moved_at?: string
+}
+
+/** One Play purchase. `token_enc` is the encrypted purchase token (null once deleted); it never leaves the service. */
+export interface PurchaseRow {
+  id: string
+  platform: 'google'
+  product_id: string
+  token_hash: string
+  purchase_ref: string
+  token_enc: string | null
+  state: 'purchased' | 'voided'
+  checked_at: Date
+  voided_at: Date | null
+  token_deleted_at: Date | null
+  created_at: Date
+}
+
+/** A place under a purchase: one phone and one tablet. Held while released_at is null. */
+export interface PlaceRow {
+  id: string
+  purchase_id: string
+  device_class: 'phone' | 'tablet'
+  install_id: string
+  entitlement_id: string
+  held_at: Date
+  released_at: Date | null
+  release_reason: 'moved' | 'voided' | 'revoked' | null
+}
+
 export interface EntitlementRow {
   id: string
   subject_kind: SubjectKind
@@ -13,7 +52,7 @@ export interface EntitlementRow {
   enabled: boolean
   redeemed_code_id: string | null
   team_id: string | null
-  store: { platform: string; product_id: string } | null
+  store: StoreBlock | null
   note: string | null
   created_at: Date
   created_by: string | null
@@ -128,9 +167,40 @@ export interface Tx {
   /** The team's current plan row: the latest (created_at, id) row with subject_kind team. */
   latestTeamEntitlement(teamId: string): Promise<EntitlementRow | null>
   listEntitlements(
-    f: { subject_kind?: string; subject_id?: string; source?: string; enabled?: boolean; active_at?: Date },
+    f: {
+      subject_kind?: string
+      subject_id?: string
+      source?: string
+      enabled?: boolean
+      active_at?: Date
+      store_state?: string
+      purchase_ref?: string
+      device_class?: string
+    },
     page: PageArgs,
   ): Promise<Page<EntitlementRow>>
+  /** Replaces the `store` block of an entitlement (the only column it changes). */
+  setEntitlementStore(id: string, store: StoreBlock): Promise<void>
+
+  // store purchases (Google Play) and their places
+  getPurchaseByHash(hash: string, lock: boolean): Promise<PurchaseRow | null>
+  getPurchase(id: string, lock: boolean): Promise<PurchaseRow | null>
+  /** Inserts the purchase unless one with the same token_hash exists (then does nothing). */
+  insertPurchase(p: PurchaseRow): Promise<void>
+  updatePurchase(
+    id: string,
+    patch: Partial<
+      Pick<PurchaseRow, 'state' | 'checked_at' | 'voided_at' | 'token_enc' | 'token_deleted_at'>
+    >,
+  ): Promise<void>
+  /** Places of one purchase that are held now. */
+  heldPlaces(purchaseId: string): Promise<PlaceRow[]>
+  /** Places this install holds now, under any purchase. */
+  heldPlacesForInstall(installId: string): Promise<PlaceRow[]>
+  /** The place (held or not) that belongs to one entitlement. */
+  placeForEntitlement(entitlementId: string): Promise<PlaceRow | null>
+  insertPlace(p: PlaceRow): Promise<void>
+  releasePlace(id: string, at: Date, reason: 'moved' | 'voided' | 'revoked'): Promise<void>
 
   // redeem codes and redemptions
   insertCode(c: CodeRow): Promise<void>

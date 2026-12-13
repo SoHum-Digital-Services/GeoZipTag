@@ -24,6 +24,7 @@ export type Shape =
   | 'redemption'
   | 'team_plan'
   | 'team_member'
+  | 'entitlement#verify_store_purchase_request'
 
 /** Returns the schema errors (empty when the value is valid). */
 export function errorsFor(shape: Shape, value: unknown): string[] {

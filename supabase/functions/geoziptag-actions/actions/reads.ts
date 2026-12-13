@@ -22,6 +22,9 @@ export const reads: Record<string, ReadAction> = {
         source: p.source as string | undefined,
         enabled: p.enabled as boolean | undefined,
         active_at: date(p.active_at),
+        store_state: p.store_state as string | undefined,
+        purchase_ref: p.purchase_ref as string | undefined,
+        device_class: p.device_class as string | undefined,
       }, args(p)),
       entitlementRecord,
     )

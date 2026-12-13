@@ -5,6 +5,7 @@ import { deriveCode, formatCode } from '../codes.ts'
 import { keyedHash } from '../signing.ts'
 import { addDays, fail, iso, mask, UUID_RE } from '../util.ts'
 import { codeRecord, entitlementRecord, memberRecord, notConfigured, teamPlanRecord } from './common.ts'
+import { releaseStorePlace } from './purchase.ts'
 
 export interface WriteAction {
   check(ctx: Ctx, p: Params): Promise<string>
@@ -78,6 +79,7 @@ export const writes: Record<string, WriteAction> = {
       }
       if (p.note !== undefined) patch.note = p.note as string
       await ctx.tx.updateEntitlement(e.id, patch)
+      await releaseStorePlace(ctx, e) // a store record: frees the install's place (the purchase stays valid)
       return entitlementRecord((await ctx.tx.getEntitlement(e.id, false))!)
     },
   },

@@ -83,7 +83,7 @@ export function makeSigner(privateKeyB64: string, keyId: string): Signer {
 /** Keyed hash (HMAC-SHA256 with the pepper) under a domain prefix, so code hashes and install hashes never collide. */
 export async function keyedHash(
   pepper: string,
-  domain: 'code' | 'install' | 'ip',
+  domain: 'code' | 'install' | 'ip' | 'purchase',
   value: string,
 ): Promise<string> {
   const key = await crypto.subtle.importKey(
