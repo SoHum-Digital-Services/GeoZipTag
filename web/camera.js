@@ -6376,8 +6376,21 @@ if (typeof android !== 'undefined' && android && typeof android.updateInfo === '
     // Older installs of the app do not have this call, so the row stays hidden there.
     if (typeof android.setUpdateChannel === 'function') {
       const toggle = $('previewChannel')
-      $('previewRow').hidden = false
+      // For testers only: hidden unless this phone already follows the preview (it must always have the way back),
+      // or the version line at the bottom of Settings was tapped 7 times, each within 2 seconds of the last.
+      // Nothing is stored for this: closing the app hides the row again once the phone is back on the live version.
       toggle.checked = info.channel === 'preview'
+      $('previewRow').hidden = !toggle.checked
+      let versionTaps = 0, lastVersionTap = 0
+      $('appVersion').addEventListener('click', () => {
+        const now = Date.now()
+        versionTaps = now - lastVersionTap < 2000 ? versionTaps + 1 : 1
+        lastVersionTap = now
+        if (versionTaps >= 7 && $('previewRow').hidden) {
+          $('previewRow').hidden = false
+          $('updateStatus').textContent = 'Preview versions are now shown below.'
+        }
+      })
       $('previewHint').textContent = toggle.checked ? 'This phone follows the preview. Turn off to go back to the live version.' : 'Try the newest changes before they go live'
       toggle.addEventListener('change', () => {
         toggle.disabled = true
