@@ -60,6 +60,16 @@ Covers this repository (`SoHum-Digital-Services/GeoZipTag`, folder `GeoZipTag`; 
 - **Next:** The owner can select **Home → Create app** and start the GeoZipTag Android listing. Confirm package `cc.sohum.geoziptag` (matches `android/app/build.gradle`), choose **App** and the intended pricing and language, and review the declarations in Play Console. After creation, check the app dashboard for remaining tasks and prepare a signed Android App Bundle for internal testing.
 - **Content rating (2026-12-05/06):** the IARC questionnaire was submitted on 2026-12-05 and the rating is live for Google Play (notice emailed 2026-12-06). Global Rating ID: `b8dc7a58-5b2e-8717-8560-3fd324461514` (reusable on other IARC-licensed stores). The notice does not state the age rating itself; read it under Play Console → App content → Content rating. Redo the questionnaire only if a change alters the answers (for example user-to-user sharing or new content types). Rating check, if one looks wrong: 1-3 business days.
 
+## Plan: ad-free Pro bought in the app with Google Play Billing (2026-12-13, plan only, nothing built or changed)
+
+Asked by HQ for the owner. Read from the code and the contract (draft schema in `supabase/functions/geoziptag-actions/tests/contract/`, contracts#118), not run. Full plan is in the reply to HQ; short form:
+
+- **Recommendation:** one-time "Remove ads" product (not a subscription), Android first, bought with Play Billing. The server verifies the purchase token with the Google Play Developer API and issues the same signed entitlement. iPhone later with StoreKit, after Apple enrolment.
+- **Contract already has the shape:** `source: store` with `store: { platform: "google", product_id }`, and `check_request.store_receipt` (marked "later"). `source: paid` is for sales outside the app, so Play purchases should use `store`, not `paid`. Still needed (additive, contracts first): the purchase token plus product id (the single `store_receipt` string cannot carry both), and a way to end a store entitlement on refund. `check_entitlement` ignores `store_receipt` today (`actions/app.ts`).
+- **Needs a new Android build** (Play Billing library is native; library version 8 or later, version 7 is past its Play deadline). Pro screen, entitlement check and Redeem code row can ship by wireless update first; the Buy button must stay hidden when the app has no billing bridge.
+- **Owner steps, all on Google's side** (merchant profile, product, price, licence testers, service-account access): listed in the reply; nothing done.
+- **Not verified:** Play's current service fee for this account, India GST and withholding handling, refund timing, anything on a phone.
+
 ## Play Console, Production page (read 2026-12-13, not re-checked elsewhere)
 
 Read by HQ from a screenshot of Play Console (owner signed in as the developer account), read-only. This desk did not open Play Console, and the "View affected bundle" link was not opened.
