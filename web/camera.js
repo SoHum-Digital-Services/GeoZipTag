@@ -2518,7 +2518,15 @@ if (ENTITLEMENTS_LIVE) {
       haptic()
     } else status.textContent = redeemMessages[result]
   })
-  $('proRow').addEventListener('click', () => { $('redeemStatus').textContent = ''; updateProRow() })
+  $('proRow').addEventListener('click', () => {
+    $('redeemStatus').textContent = ''; $('supportIdStatus').textContent = ''
+    $('supportId').textContent = installId(); $('supportIdBox').hidden = false   // shown for the person to read or copy; never sent from here
+    updateProRow()
+  })
+  $('supportIdCopy').addEventListener('click', async () => {
+    const id = installId(), status = $('supportIdStatus')
+    try { await navigator.clipboard.writeText(id); status.textContent = 'Copied.' } catch { status.textContent = 'Could not copy. Press and hold the number above to copy it.' }
+  })
   if (billingHost) {
     $('buyRow').addEventListener('click', () => runBilling('buy'))
     $('restoreRow').addEventListener('click', () => runBilling('restore'))

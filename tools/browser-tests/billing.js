@@ -170,6 +170,18 @@ const fail = (status, code) => async () => ({ status, body: { success: false, er
   await p.reload(); await p.waitForTimeout(2000)
   ok('after a refund the next open (check says none) goes back to free, and the buy row returns', /free version/.test(await text(p, 'proStatus')) && !(await hid(p, 'buyRow')))
 
+  // 9. Support ID in the Redeem code sheet: shown on open, copy puts it on the clipboard, nothing is sent
+  p = await open(b, { bridge: 'none', replies: good }); allPages.push(p)
+  await p.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:8783' })
+  ok('Support ID hidden until the sheet is opened', await hid(p, 'supportIdBox'))
+  await click(p, 'proRow')
+  const sid = await text(p, 'supportId'), stored = await p.evaluate(() => localStorage.getItem('geoziptagInstallId'))
+  ok('Redeem sheet shows the install ID', !(await hid(p, 'supportIdBox')) && sid.length > 8 && sid === stored, sid)
+  await click(p, 'supportIdCopy')
+  ok('Copy puts exactly the ID on the clipboard', (await p.evaluate(() => navigator.clipboard.readText())) === sid && /Copied/.test(await text(p, 'supportIdStatus')))
+  ok('showing and copying sent nothing to the server', p.seen.length === 0)
+  ok('the copy button reports a failure plainly', await p.evaluate(async () => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); document.getElementById('supportIdCopy').click(); await new Promise(r => setTimeout(r, 200)); return /Could not copy/.test(document.getElementById('supportIdStatus').textContent) }))
+
   let leaked = false
   for (const pg of allPages) { try { if ((await everything(pg)).includes(TOKEN)) leaked = true } catch {} }
   ok('the token appeared nowhere in any scenario', !leaked)
