@@ -119,9 +119,12 @@ web version (see `tools/ota/README.md`).
 | Supabase database calls | The Team register: Postgres RPCs `geoziptag_create_team`, `geoziptag_join`, `geoziptag_list`, `geoziptag_submit`, called at `/rest/v1/rpc/...` with the project's publishable key (in `teamServer`, `camera.js`) | `teamCall`; `supabase/migrations/` |
 | Supabase edge function `geoziptag-actions` | Pro entitlement check and redeem codes (`ENTITLEMENT_BASE`) | `entitlementCall`; source in `supabase/functions/geoziptag-actions/` |
 
-**Known gap:** `supabase/` defines `geoziptag_submit` and `geoziptag_list` (migration 0002), but no
-definition of `geoziptag_create_team` or `geoziptag_join` was found anywhere in the repository. They presumably exist only in the
-live database. Whoever owns the database should add them to `supabase/migrations/` so the backend can be rebuilt.
+**Source of the shared-register backend:** `geoziptag_submit` and `geoziptag_list` are defined in migration 0002, but
+`geoziptag_create_team`, `geoziptag_join` and `geoziptag_team_folder` (plus the `geoziptag_teams` and
+`geoziptag_attendance` tables, and the `geoziptag-photos` bucket with its upload policy) were created only through
+migrations applied directly to the live project. They were read out on 2026-12-13 into
+`supabase/reference/live-team-register-2026-12-13.sql`. That file is a read-only snapshot for documentation and
+for writing a proper migration; it is not in `supabase/migrations/` on purpose, and it must not be run on the live project.
 
 Without internet the coordinates and time are still stamped, but the address and map may be missing *(not
 re-tested offline)*. Android's Content-Security-Policy in `MainActivity.java` lists the hosts the page may call:
