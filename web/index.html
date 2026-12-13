@@ -390,7 +390,25 @@
         <span class="row-text"><strong>Redeem code</strong><small id="proSummary">Enter a code to turn ads off</small></span>
         <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
       </button>
+      <!-- Pro by purchase (Google Play). Hidden unless the app has the billing bridge; see docs/geoziptag-app/BILLING_BRIDGE.md -->
+      <button id="buyRow" class="setting-row setting-link" type="button" hidden>
+        <svg class="icon row-icon" aria-hidden="true"><use href="#i-star"/></svg>
+        <span class="row-text"><strong>Remove ads</strong><small id="buySummary"></small></span>
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+      </button>
+      <button id="restoreRow" class="setting-row setting-link" type="button" hidden>
+        <svg class="icon row-icon" aria-hidden="true"><use href="#i-star"/></svg>
+        <span class="row-text"><strong>Restore purchase</strong><small>Bought it before, or on another phone? Get it back here.</small></span>
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+      </button>
+      <button id="moveRow" class="setting-row setting-link" type="button" hidden>
+        <svg class="icon row-icon" aria-hidden="true"><use href="#i-star"/></svg>
+        <span class="row-text"><strong id="moveTitle">Move Pro to this phone</strong><small>The other one loses Pro the next time it checks.</small></span>
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+      </button>
     </div>
+    <p id="proStatus" class="hint" role="status"></p>
+    <p id="billingStatus" class="hint" role="status" hidden></p>
   </section>
   <section id="updatesGroup" class="settings-group" aria-labelledby="settingsUpdates" hidden>
     <h3 id="settingsUpdates">App updates</h3>
@@ -653,6 +671,12 @@
     </div>
     <p id="redeemStatus" class="hint" role="status"></p>
   </form>
+  <div class="settings-group" id="supportIdBox" hidden>
+    <p class="hint">Support ID. If SoHum asks for it to help with Pro, tap Copy and send it yourself. The app never sends it by itself. It is a random number, not your name, phone or location.</p>
+    <p><code id="supportId" translate="no"></code></p>
+    <div class="sheet-actions stacked"><button id="supportIdCopy" type="button">Copy Support ID</button></div>
+    <p id="supportIdStatus" class="hint" role="status"></p>
+  </div>
 </dialog>
 
 <dialog id="privacySheet" class="info-sheet" aria-labelledby="privacyTitle" autofocus>
@@ -669,6 +693,7 @@
     <p>The Android and iPhone apps show a small banner ad from Google AdMob in the photo view, never on the camera screen. Google may use your phone's advertising ID to show it. Your photos, location and attendance are never shared with the ad network.</p>
     <h3>Pro codes</h3>
     <p>If you redeem a Pro or trial code, the app makes a random install ID (not your name, phone, location, advertising ID or contact detail) and sends it to SoHum with the code you typed, and about once a day to check that your Pro is still on. SoHum keeps the code you redeemed and when, nothing else. A valid code or Pro plan only turns the banner ad off.</p>
+    <p>If you buy Remove ads (apps with Google Play only), the app sends the purchase receipt token that Google Play gives it to SoHum with that install ID, so SoHum can confirm the purchase with Google Play, and again about once a day to check it was not refunded. SoHum keeps the token encrypted, only for that check, and deletes it when no phone is using the purchase any more. It only turns the banner ad off.</p>
     <h3>Reports</h3>
     <p>Reports, logos and notes are made on your phone and are not uploaded anywhere.</p>
     <h3>Updates</h3>

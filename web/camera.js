@@ -2250,7 +2250,7 @@ async function entitlementCall(action, body) {
     })
     let reply
     try { reply = await response.json() } catch {}
-    return { ok: response.ok && reply?.success === true, status: response.status, data: reply?.data }
+    return { ok: response.ok && reply?.success === true, status: response.status, data: reply?.data, code: typeof reply?.error?.code === 'string' ? reply.error.code : undefined }
   } catch { return { ok: false, status: 0 } }
 }
 
@@ -2284,6 +2284,59 @@ async function checkEntitlementNow({ force = false, now = Date.now() } = {}) {
     if (!reply.ok || reply.data === undefined) return false
     return await acceptReply(reply.data)
   } finally { entitlementState.checking = false }
+}
+// ---- Pro by purchase (Google Play) ----
+// Only with the native billing bridge (docs/geoziptag-app/BILLING_BRIDGE.md). Every bridge call is asynchronous: the app
+// answers by calling window.onBillingResult(callId, jsonText). The purchase token goes from the bridge straight to
+// verify_store_purchase; it is never shown, stored or logged. After SLOT_TAKEN it waits in memory only, for one tap on Move.
+const billingHost = (typeof android !== 'undefined' && android && typeof android.billingQuery === 'function' &&
+  typeof android.billingBuy === 'function' && typeof android.billingRestore === 'function') ? android : undefined
+const billingWaiting = new Map()
+let billingCallNo = 0
+globalThis.onBillingResult = (callId, text) => {
+  const done = billingWaiting.get(callId)
+  if (!done) return
+  billingWaiting.delete(callId)
+  let value
+  try { value = JSON.parse(text) } catch {}
+  done(value && typeof value === 'object' ? value : { ok: false, error: 'ERROR' })
+}
+// Calls one bridge function; always settles with an object, {ok:false, error} when the app does not answer in time.
+function billingAsk(name, timeoutMs = 120000) {
+  return new Promise((resolve) => {
+    const callId = `b${++billingCallNo}`
+    const timer = setTimeout(() => { billingWaiting.delete(callId); resolve({ ok: false, error: 'TIMEOUT' }) }, timeoutMs)
+    billingWaiting.set(callId, (value) => { clearTimeout(timer); resolve(value) })
+    try { billingHost[name](callId) } catch { clearTimeout(timer); billingWaiting.delete(callId); resolve({ ok: false, error: 'ERROR' }) }
+  })
+}
+const billingState = { info: undefined, busy: false, notConfigured: false, move: undefined }
+const DEVICE_CLASSES = ['phone', 'tablet']
+// What Play offers on this device: the product, its price text as Play shows it, and phone or tablet. undefined = not usable now.
+async function billingLoad() {
+  const reply = await billingAsk('billingQuery', 15000)
+  const ok = reply.ok === true && typeof reply.product_id === 'string' && DEVICE_CLASSES.includes(reply.device_class)
+  billingState.info = ok ? { product_id: reply.product_id, price: typeof reply.price === 'string' && reply.price ? reply.price : undefined, device_class: reply.device_class } : undefined
+  return billingState.info
+}
+// Sends one purchase to the service and keeps the signed entitlement it returns (the same path as a redeemed code).
+// Returns 'ok', 'slot_taken', 'pending', 'invalid', 'not_available', 'store_down', 'limited' or 'offline'.
+async function verifyStorePurchase(info, token, move) {
+  if (!ENTITLEMENTS_LIVE) return 'offline'
+  const body = { install_id: installId(), platform: 'google', product_id: info.product_id, purchase_token: token, device_class: info.device_class }
+  if (move === true) body.move = true
+  const reply = await entitlementCall('verify_store_purchase', body)
+  if (reply.ok) {
+    if (!reply.data || !(await acceptReply(reply.data))) return 'offline'
+    return 'ok'
+  }
+  if (reply.code === 'SLOT_TAKEN') return 'slot_taken'
+  if (reply.code === 'PURCHASE_PENDING') return 'pending'
+  if (reply.code === 'PURCHASE_NOT_VALID') return 'invalid'
+  if (reply.code === 'NOT_CONFIGURED') return 'not_available'
+  if (reply.code === 'STORE_UNAVAILABLE') return 'store_down'
+  if (reply.status === 429) return 'limited'
+  return 'offline'
 }
 // ---- Entitlement (end) ----
 
@@ -2331,6 +2384,96 @@ function updateProRow() {
   if (!ENTITLEMENTS_LIVE) return
   const on = entitled(), ends = entitlementEnds()
   $('proSummary').textContent = on ? (ends ? `Ads are off until ${proDate(ends)}` : 'Ads are off') : 'Enter a code to turn ads off'
+  $('proStatus').textContent = proStatusText()
+  updateBillingRows()
+}
+// What the Pro status line says: free, Pro from a code, or Pro from a Google Play purchase, and what "ends" means.
+function proStatusText() {
+  const p = entitlementState.payload
+  if (!entitled()) return 'You are on the free version. The camera and everything else work the same; only a small banner ad is shown.'
+  const ends = entitlementEnds()
+  const grace = ' SoHum is asked about once a day. If this phone is offline, Pro keeps working for about 7 days.'
+  if (p.source === 'store') {
+    return 'Pro from your Google Play purchase. It has no end date: it stays on unless Google Play refunds or cancels the purchase, and then it stops the next time this phone checks.' + grace
+  }
+  const from = p.source === 'trial' ? 'a trial code' : p.source === 'team' ? 'your team' : p.source === 'admin' ? 'SoHum' : 'a code'
+  return ends
+    ? `Pro from ${from}. It ends on ${proDate(ends)}, and the banner ad comes back after that.` + grace
+    : `Pro from ${from}. It has no end date.` + grace
+}
+// ---- Remove ads / Restore / Move: shown only when this app has the billing bridge ----
+const billingText = {
+  ok: 'Thank you. Ads are off.',
+  slot_taken: '',
+  pending: 'Your payment is still pending with Google Play. Pro turns on once Google Play confirms it: use Restore purchase later.',
+  invalid: "Google Play doesn't show a valid purchase for this. Nothing was changed.",
+  not_available: "Pro by purchase isn't available yet. If you were charged, nothing is lost: use Restore purchase later.",
+  store_down: "Google Play couldn't be reached. Try again later. Your purchase is safe with Google Play.",
+  limited: 'Too many tries. Please try again later.',
+  offline: "Couldn't reach SoHum. Your purchase is safe with Google Play: use Restore purchase when you are online."
+}
+const billingBridgeError = {
+  USER_CANCELED: 'No purchase was made.',
+  PENDING: billingText.pending,
+  ITEM_ALREADY_OWNED: 'You already own this. Use Restore purchase.',
+  UNAVAILABLE: "Google Play isn't available on this phone right now.",
+  NETWORK: "Google Play couldn't be reached. Try again later."
+}
+function billingSay(text) { const el = $('billingStatus'); el.textContent = text; el.hidden = !text }
+function updateBillingRows() {
+  const visible = !!billingHost && ENTITLEMENTS_LIVE && !billingState.notConfigured
+  const owned = entitled()
+  const info = billingState.info
+  $('buyRow').hidden = !visible || owned || !info
+  $('restoreRow').hidden = !visible || owned
+  $('moveRow').hidden = !visible || !billingState.move
+  $('buyRow').disabled = $('restoreRow').disabled = $('moveRow').disabled = billingState.busy
+  $('buySummary').textContent = info?.price ? `One payment of ${info.price}. No subscription.` : 'The price is not available right now.'
+  if (info) $('moveTitle').textContent = info.device_class === 'tablet' ? 'Move Pro to this tablet' : 'Move Pro to this phone'
+}
+// Takes one purchase token from the bridge to the service. `move` is true only for the tap on the Move row.
+async function finishPurchase(token, move) {
+  const result = await verifyStorePurchase(billingState.info, token, move)
+  if (result === 'ok') { billingState.move = undefined; await refreshEntitlement(); haptic() }
+  else if (result === 'slot_taken') {
+    if (!move) billingState.move = { token }   // kept in memory only, for one tap on the Move row
+  } else if (result === 'not_available') billingState.notConfigured = true
+  return result
+}
+async function runBilling(kind) {
+  if (!billingHost || billingState.busy || !ENTITLEMENTS_LIVE) return
+  billingState.busy = true
+  billingState.move = undefined
+  updateBillingRows()
+  billingSay('Checking…')
+  try {
+    if (!billingState.info && !(await billingLoad())) { billingSay(billingBridgeError.UNAVAILABLE); return }
+    const reply = await billingAsk(kind === 'buy' ? 'billingBuy' : 'billingRestore')
+    const found = kind === 'buy' ? [reply] : (Array.isArray(reply.purchases) ? reply.purchases : [])
+    const mine = reply.ok === true ? found.find(x => x && x.product_id === billingState.info.product_id && typeof x.purchase_token === 'string' && x.purchase_token) : undefined
+    if (!mine) {
+      billingSay(reply.ok === true ? "No purchase was found for this Google Play account. Nothing was changed." : (billingBridgeError[reply.error] || 'Something went wrong. Nothing was changed.'))
+      return
+    }
+    const result = await finishPurchase(mine.purchase_token, false)
+    if (result === 'slot_taken') {
+      const what = billingState.info.device_class === 'tablet' ? 'tablet' : 'phone'
+      billingSay(`This purchase is already used on another ${what}. You can move Pro to this ${what}: the other one loses Pro the next time it checks. Nothing changes unless you tap Move.`)
+    } else billingSay(billingText[result])
+  } finally { billingState.busy = false; updateBillingRows() }
+}
+async function runMove() {
+  const pending = billingState.move
+  if (!billingHost || billingState.busy || !pending || !ENTITLEMENTS_LIVE) return
+  billingState.move = undefined   // one tap, one request: after this a new restore is needed to try again
+  billingState.busy = true
+  updateBillingRows()
+  billingSay('Moving…')
+  try {
+    const result = await finishPurchase(pending.token, true)
+    billingSay(result === 'slot_taken' ? 'That place was taken again in the meantime. Nothing was moved. Use Restore purchase to try again.' : billingText[result])
+  }
+  finally { billingState.busy = false; updateBillingRows() }
 }
 async function refreshEntitlement({ force = false } = {}) {
   try {
@@ -2375,7 +2518,21 @@ if (ENTITLEMENTS_LIVE) {
       haptic()
     } else status.textContent = redeemMessages[result]
   })
-  $('proRow').addEventListener('click', () => { $('redeemStatus').textContent = ''; updateProRow() })
+  $('proRow').addEventListener('click', () => {
+    $('redeemStatus').textContent = ''; $('supportIdStatus').textContent = ''
+    $('supportId').textContent = installId(); $('supportIdBox').hidden = false   // shown for the person to read or copy; never sent from here
+    updateProRow()
+  })
+  $('supportIdCopy').addEventListener('click', async () => {
+    const id = installId(), status = $('supportIdStatus')
+    try { await navigator.clipboard.writeText(id); status.textContent = 'Copied.' } catch { status.textContent = 'Could not copy. Press and hold the number above to copy it.' }
+  })
+  if (billingHost) {
+    $('buyRow').addEventListener('click', () => runBilling('buy'))
+    $('restoreRow').addEventListener('click', () => runBilling('restore'))
+    $('moveRow').addEventListener('click', runMove)
+    billingLoad().then(updateBillingRows)   // the price, so the row can say what it costs
+  }
 }
 
 function hideReview() {
