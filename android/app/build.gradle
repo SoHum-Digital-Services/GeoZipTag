@@ -21,8 +21,8 @@ android {
         applicationId 'cc.sohum.geoziptag'
         minSdk 26
         targetSdk 36
-        versionCode 32
-        versionName '1.31'
+        versionCode 33
+        versionName '1.32'
         manifestPlaceholders = [admobAppId: admobAppId]
         buildConfigField 'String', 'ADMOB_BANNER_ID', "\"${admobBannerId}\""
     }
@@ -85,4 +85,6 @@ tasks.named('preBuild') { dependsOn stampOtaVersion, bundleWebApp }
 
 dependencies {
     implementation 'com.google.android.gms:play-services-ads:25.5.0'
+    // Play Billing for the one-time "Remove ads" purchase (library 8 or later is required by Google Play).
+    implementation 'com.android.billingclient:billing:8.3.0'
 }

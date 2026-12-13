@@ -1,6 +1,6 @@
 # Billing bridge: what the web app needs from the Android stage
 
-Status: **proposal for the native stage.** The web app (this PR) feature-detects these functions on `window.AndroidHost`.
+Status: **implemented for Android 1.32 (code 33) in `BillingBridge.java` / `BillingJson.java`; not yet tested with a real Play purchase.** The web app (this PR) feature-detects these functions on `window.AndroidHost`.
 No shipped build (including live 1.31) has them, so no shipped build shows a buy, restore or move button. The browser app
 and the iPhone app never have them. All three functions must exist, or none of the buttons appears.
 

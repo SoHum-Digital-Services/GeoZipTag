@@ -883,6 +883,20 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> showBanner(x, y, width, height));
         }
 
+        // Pro by purchase (docs/geoziptag-app/BILLING_BRIDGE.md). The page feature-detects all three; each is answered once
+        // through window.onBillingResult(callId, json).
+        @JavascriptInterface public void billingQuery(String callId) {
+            if (valid(ID, callId)) runOnUiThread(() -> billing().query(callId));
+        }
+
+        @JavascriptInterface public void billingBuy(String callId) {
+            if (valid(ID, callId)) runOnUiThread(() -> billing().buy(callId));
+        }
+
+        @JavascriptInterface public void billingRestore(String callId) {
+            if (valid(ID, callId)) runOnUiThread(() -> billing().restore(callId));
+        }
+
         @JavascriptInterface public void adHide() {
             runOnUiThread(() -> { if (adSlot != null) adSlot.setVisibility(View.GONE); });
         }
@@ -1455,6 +1469,16 @@ public final class MainActivity extends Activity {
         adSlot.setVisibility(View.VISIBLE);
     }
 
+    private BillingBridge billing;
+
+    private BillingBridge billing() {
+        if (billing == null) {
+            billing = new BillingBridge(this, (callId, json) ->
+                    callPage("window.onBillingResult && window.onBillingResult(" + JSONObject.quote(callId) + "," + JSONObject.quote(json) + ")"));
+        }
+        return billing;
+    }
+
     private void callPage(String script) {
         runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed()) cameraView.evaluateJavascript(script, null);
@@ -1487,6 +1511,7 @@ public final class MainActivity extends Activity {
         if (reportView != null) reportView.destroy();
         nativeCamera.release();
         if (banner != null) banner.destroy();
+        if (billing != null) billing.end();
         cameraView.removeJavascriptInterface("AndroidHost");
         cameraView.destroy();
         super.onDestroy();
