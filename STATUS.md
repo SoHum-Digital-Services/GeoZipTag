@@ -60,6 +60,26 @@ Covers this repository (`SoHum-Digital-Services/GeoZipTag`, folder `GeoZipTag`; 
 - **Next:** The owner can select **Home → Create app** and start the GeoZipTag Android listing. Confirm package `cc.sohum.geoziptag` (matches `android/app/build.gradle`), choose **App** and the intended pricing and language, and review the declarations in Play Console. After creation, check the app dashboard for remaining tasks and prepare a signed Android App Bundle for internal testing.
 - **Content rating (2026-12-05/06):** the IARC questionnaire was submitted on 2026-12-05 and the rating is live for Google Play (notice emailed 2026-12-06). Global Rating ID: `b8dc7a58-5b2e-8717-8560-3fd324461514` (reusable on other IARC-licensed stores). The notice does not state the age rating itself; read it under Play Console → App content → Content rating. Redo the questionnaire only if a change alters the answers (for example user-to-user sharing or new content types). Rating check, if one looks wrong: 1-3 business days.
 
+## Plan: ad-free Pro bought in the app with Google Play Billing (decided 2026-12-13, nothing built or changed)
+
+Asked by HQ for the owner; read from the code and the draft contract (`supabase/functions/geoziptag-actions/tests/contract/`, contracts#118), not run.
+
+**Owner decisions (2026-12-13, via HQ):** (1) one-time purchase, not a subscription; (2) price 99 rupees, set in Play Console; (3) one purchase restores on up to 3 installs; (4) a Play refund or cancellation ends Pro at the next daily check; (5) go-ahead for the contract change first, then the server, then a new Android build, each stage reported to the owner before it starts. Pro removes the AdMob banner only; no accounts; the Play purchase sheet is the confirmation.
+
+**Gate:** the contract pull request (with Desk · Contracts: new app action `verify_store_purchase` with `install_id`, `platform`, `product_id`, `purchase_token`; `source: store` with the existing `store` block, not `paid`; additive only) gates everything else. No server or app work starts until it is merged and the owner says so.
+
+**Shape of the work:** the server verifies the purchase token with the Google Play Developer API (never the phone alone), acknowledges it, and issues the same signed entitlement; the app keeps the daily re-check and about 7 days of offline grace; restore asks Play for owned purchases and rebinds to the new install id (max 3 installs per purchase). Credential: a Google service-account key as a function secret (name only, never in the repo). The Buy button must not appear in app builds without the billing bridge. Play Billing is native: a new Android build (library version 8 or later) is needed; the Pro screen, entitlement check and Redeem code row can ship by wireless update first. iPhone (StoreKit) comes after Apple enrolment.
+
+**Next:** (a) contract PR merged; (b) owner approves the server stage; (c) server and web Pro screen; (d) owner approves the native stage; (e) new Android build, licence-tester purchases, release.
+
+**Waiting on the owner (Play Console and Google Cloud; none done; wording of screen names may differ, check on screen):**
+1. *Payments profile and merchant details:* Play Console, Setup, Payments profile (or Reports, Payments settings), then complete the business name, address and tax details (PAN; GSTIN only if registered).
+2. *One-time product:* Play Console, GeoZipTag, Monetize with Play, Products, In-app products, Create product: id such as `remove_ads` (cannot be changed later), name "Remove ads", set the default price to 99 rupees, then Activate.
+3. *Licence testers:* Play Console home, Settings, License testing: add the Gmail addresses of testers.
+4. *Service account:* Google Cloud console, create or pick a project, enable the Google Play Android Developer API, IAM and Admin, Service accounts, create one and a JSON key (keep it private; it goes to the function secret, not to the repo or chat); then Play Console, Users and permissions, Invite new users, paste the service account's email and grant access to view financial data and manage orders and subscriptions for GeoZipTag.
+
+**Not verified:** Play's current service fee for this account, India GST and withholding handling, refund timing, exact Play Console menu names, anything on a phone.
+
 ## Play Console, Production page (read 2026-12-13, not re-checked elsewhere)
 
 Read by HQ from a screenshot of Play Console (owner signed in as the developer account), read-only. This desk did not open Play Console, and the "View affected bundle" link was not opened.
