@@ -262,3 +262,12 @@ dialog::backdrop{background:#010b1fe8}
 #camera .art span{top:16px;right:16px}
 @media(max-width:930px){#camera .art a{width:65%}#camera .art span{width:32px;height:32px;right:9px;top:9px}.detail{left:5%;width:90%;border-radius:11px}}
 @media(max-width:720px){#camera .art a{width:54%;max-width:228px}.detail{width:min(84%,390px);left:50%;translate:-50%}}
+.art{touch-action:pan-y;padding-bottom:64px;-webkit-user-select:none;user-select:none}
+.art img{-webkit-user-drag:none}
+.swipe{position:absolute;left:0;right:0;bottom:8px;display:flex;flex-direction:column;align-items:center;gap:0}
+.swipe div{display:flex}
+.swipe button{width:28px;height:28px;display:grid;place-items:center;border:0;padding:0;background:none;cursor:pointer}
+.swipe button:before{content:'';width:8px;height:8px;border-radius:99px;background:#9fb1cc;transition:.2s}
+.swipe button[aria-current]:before{width:24px;background:var(--gold)}
+.swipe small{display:none;font-size:12px;color:var(--gray);letter-spacing:-.01em}
+@media(hover:none){.swipe small{display:block}}
