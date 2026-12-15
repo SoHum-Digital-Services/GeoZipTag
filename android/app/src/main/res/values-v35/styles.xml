@@ -1,0 +1,12 @@
+<resources>
+    <!-- Android 15+: bar colours are not used (the app draws edge to edge), so the deprecated items are left out.
+         The bar background comes from the root view in MainActivity. -->
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/geoziptag_navy</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorAccent">#F2634E</item>
+        <item name="android:windowSplashScreenBackground">@color/geoziptag_navy</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/geoziptag_launcher_background</item>
+    </style>
+</resources>

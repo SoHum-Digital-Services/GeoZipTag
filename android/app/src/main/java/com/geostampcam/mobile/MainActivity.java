@@ -168,9 +168,11 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
         root = new FrameLayout(this);
-        root.setBackgroundColor(0xff000000);
+        // Edge-to-edge: the app draws behind the system bars (always so on Android 15+), and the padding set below
+        // keeps the content clear of them. The bars show this background: navy while the launch screen is up, black after.
+        root.setBackgroundColor(0xff021739);
         if (Build.VERSION.SDK_INT >= 30) {
-            getWindow().setDecorFitsSystemWindows(false);
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
             root.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars()
                         | android.view.WindowInsets.Type.displayCutout());
@@ -237,8 +239,8 @@ public final class MainActivity extends Activity {
         if (current != null) current.dismiss(immediately, () -> {
             if (splash == current) splash = null;
             // The navy bars belong to the launch screen; the camera screen has black ones.
-            getWindow().setStatusBarColor(0xff000000);
-            getWindow().setNavigationBarColor(0xff000000);
+            root.setBackgroundColor(0xff000000);
+            // The bars are transparent (theme, Android 11+), so they show this root background; no bar-colour calls needed.
         });
     }
 
