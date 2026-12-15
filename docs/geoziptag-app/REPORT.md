@@ -48,4 +48,4 @@ Deviations:      (0) at the owner's request the app also checks every time it is
                  and call the service when due; (3) the Redeem row lives in its own "Pro" settings group; (4) "key-2026-11" has no
                  not_before in the bundled constant (the app does not use it).
 Questions:       see QUESTIONS.md
-Flag:            ENTITLEMENTS_LIVE = false (confirmed; test E7 asserts it)
+Flag:            ENTITLEMENTS_LIVE = true in this go-live pull request (the feature pull request before it kept it false; test E7 asserts the committed value and that the flag off means no call, no Pro and a hidden Redeem row)
