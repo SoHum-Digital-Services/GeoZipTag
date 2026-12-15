@@ -46,7 +46,7 @@ Publishing is split in two (`.github/workflows/pages.yml`), so an experiment nev
 | Branch pushed | Published as | Who gets it |
 |---|---|---|
 | `main` | the live site and live update | every installed app, automatically |
-| any other branch | `/preview/` (site at https://sohum-digital-services.github.io/GeoZipTag/preview/, update labelled `-preview`) | only phones with **Settings → App updates → Preview versions** switched on |
+| `preview/<topic>` (any other branch publishes nothing) | `/preview/` (site at https://sohum-digital-services.github.io/GeoZipTag/preview/, update labelled `-preview`) | only phones with **Settings → App updates → Preview versions** switched on |
 
 Each side keeps its own downloads on the phone, so switching never mixes versions. Preview is the way to try a
 change on both phones without installing anything; merge to `main` to make it live. (Needs an app build that has
