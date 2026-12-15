@@ -26,6 +26,10 @@ function choose(key) {
     if (active) pick.setAttribute('aria-current','true')
     else pick.removeAttribute('aria-current')
   }
+  for (const dot of document.querySelectorAll('.swipe button')) {
+    if (dot.dataset.key === key) dot.setAttribute('aria-current','true')
+    else dot.removeAttribute('aria-current')
+  }
 }
 function sync() {
   const key = location.hash.slice(1)
@@ -44,6 +48,57 @@ if (picks.length) {
     if (location.hash !== pick.hash) history.pushState(null,'',pick.hash)
     sync()
   }))
+}
+
+// Swipe the phone picture sideways to see the next or the previous screen (the four choices above still work by tapping).
+// The dots under the picture show which one is open and are buttons too; the hint line only shows on touch screens.
+if (picks.length) {
+  const arts = Array.from(document.querySelectorAll('.panel .art'))
+  const open = () => picks.findIndex(pick => pick.hasAttribute('aria-current'))
+  const show = index => {
+    const key = picks[(index + picks.length) % picks.length].dataset.key
+    choose(key)
+    history.replaceState(null, '', '#' + key)
+  }
+  for (const art of arts) {
+    const bar = document.createElement('div')
+    bar.className = 'swipe'
+    const row = document.createElement('div')
+    for (const pick of picks) {
+      const dot = document.createElement('button')
+      dot.type = 'button'
+      dot.dataset.key = pick.dataset.key
+      dot.setAttribute('aria-label', pick.querySelector('b')?.textContent || pick.dataset.key)
+      dot.addEventListener('click', () => show(picks.indexOf(pick)))
+      row.append(dot)
+    }
+    const hint = document.createElement('small')
+    hint.textContent = 'Swipe to see more screens'
+    bar.append(row, hint)
+    art.append(bar)
+    let from, swiped
+    art.addEventListener('pointerdown', event => {
+      if (event.target.closest('.swipe')) return
+      from = { x: event.clientX, y: event.clientY }
+      swiped = false
+    })
+    art.addEventListener('pointerup', event => {
+      if (!from) return
+      const dx = event.clientX - from.x, dy = event.clientY - from.y
+      from = undefined
+      if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.4) return
+      swiped = true
+      show(open() + (dx < 0 ? 1 : -1))
+    })
+    art.addEventListener('pointercancel', () => { from = undefined })
+    art.addEventListener('click', event => {
+      if (!swiped) return
+      swiped = false
+      event.preventDefault()
+      event.stopPropagation()
+    }, true)
+  }
+  choose(document.querySelector('.pick[aria-current]')?.dataset.key || 'camera')
 }
 
 const viewer = document.getElementById('viewer')
