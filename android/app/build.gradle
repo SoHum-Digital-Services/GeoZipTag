@@ -44,7 +44,10 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            // R8: shrinks and obfuscates the release build (Play asks for this). Keep rules: proguard-rules.pro.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (keystorePath) signingConfig signingConfigs.release
         }
     }
@@ -85,4 +88,7 @@ tasks.named('preBuild') { dependsOn stampOtaVersion, bundleWebApp }
 
 dependencies {
     implementation 'com.google.android.gms:play-services-ads:25.5.0'
+    // Play Console flagged the older copies that the ads SDK pulls in; pin current stable ones.
+    implementation 'androidx.fragment:fragment:1.9.1'
+    implementation 'androidx.activity:activity:1.13.0'
 }
