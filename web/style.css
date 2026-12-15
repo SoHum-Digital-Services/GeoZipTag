@@ -655,6 +655,10 @@ dialog textarea { resize: vertical; }
 .disclosure[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
 .disclosure > :not(summary) { margin-inline: .9rem; }
 .disclosure > :last-child { padding-bottom: .9rem; }
+/* The panel and the fields were the same colour, so the fields could not be seen: give them their own darker fill and an edge, and keep them inside the panel's side margins. */
+.disclosure input:not([type=radio], [type=checkbox], [type=file]), .disclosure textarea { background: var(--surface); border-color: var(--line-strong); }
+dialog .disclosure > input, dialog .disclosure > textarea { width: calc(100% - 1.8rem); }
+.disclosure > textarea:last-child { padding-bottom: .7rem; margin-bottom: .9rem; }
 .disclosure p { margin-top: 0; }
 .disclosure label:first-of-type { margin-top: 0; }
 
