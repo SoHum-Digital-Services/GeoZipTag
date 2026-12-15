@@ -1,4 +1,4 @@
-# GeoZipTag status            updated 2026-12-15 (later: backend 0.2.0 deployed, migration 0003 applied, Play secrets set, Play check still 401; earlier: live backend, signing key, Play and AdMob state; web Pro screen merged and published; website and email open items; Play Console Production page read; Android 1.31 live on Play, upload key and AdMob IDs recorded, website, domains and email; rest as of 2026-12-06) by Desk · GeoZipTag
+# GeoZipTag status            updated 2026-12-16 (later: first real test purchase passed on the owner's phone; website feature screens swipe and one size; preview branch deleted; earlier: later: backend 0.2.0 deployed, migration 0003 applied, Play secrets set, Play check still 401; earlier: live backend, signing key, Play and AdMob state; web Pro screen merged and published; website and email open items; Play Console Production page read; Android 1.31 live on Play, upload key and AdMob IDs recorded, website, domains and email; rest as of 2026-12-06) by Desk · GeoZipTag
 
 Covers this repository (`SoHum-Digital-Services/GeoZipTag`, folder `GeoZipTag`; iOS and Android camera app, bundle `cc.sohum.geoziptag`). How this ledger works: `sohum-contracts` docs/OPERATING_MODEL.md. Facts below were read from the repository on 2026-11-28; nothing was run or deployed in this turn. "Not verified" means exactly that.
 
@@ -83,6 +83,23 @@ Asked by HQ for the owner; read from the code and the draft contract (`supabase/
 4. *Service account:* Google Cloud console, create or pick a project, enable the Google Play Android Developer API, IAM and Admin, Service accounts, create one and a JSON key (keep it private; it goes to the function secret, not to the repo or chat); then Play Console, Users and permissions, Invite new users, paste the service account's email and grant access to view financial data and manage orders and subscriptions for GeoZipTag.
 
 **Not verified:** Play's current service fee for this account, India GST and withholding handling, refund timing, exact Play Console menu names, anything on a phone.
+
+## Update, 2026-12-16 (supersedes the Pro-test plan and the "Play check" lines above where they differ)
+
+Each item says how it is known. **Verified** = this desk checked it itself. **Per owner** = from the owner's screenshots or words in this desk's session.
+
+**First real purchase test, done on the owner's phone (2026-12-15, about 23:27 to 23:32 IST):**
+- On the owner's typed approval this desk pushed `preview/pro-preview-test` (one commit on main at e2fd394 with `ENTITLEMENTS_LIVE = true`, no pull request). The preview publish succeeded (preview bundle label `26.12.15-1754-preview`); live stayed on the old bundle with the flag false. The owner turned on Settings, App updates, Preview versions on the 1.32 build and bought `remove_ads` with Play's test card ("This is a test order, you will not be charged", INR 99). **Per owner's screenshots.**
+- **Verified, read-only SQL on project `sohum` afterwards:** `geoziptag.store_purchases` has one row (platform google, product `remove_ads`, state `purchased`, not voided, token stored encrypted, written 17:58:04 UTC); `geoziptag.store_places` has one held row (device class phone); `geoziptag.entitlements` has a new enabled `store` / `pro` row with no end date, written the same second. The 2026-11-28 coupon entitlement is untouched. Token and token hash were not selected or printed. So `verify_store_purchase` works end to end against Google, including the acknowledge call (the code stops before writing if acknowledging fails; the acknowledgement itself was not read back from Google).
+- **Per owner's screenshot (23:32 IST):** Settings, Pro row shows "Ads are off" and the text "Pro from your Google Play purchase. It has no end date: it stays on unless Google Play refunds or cancels the purchase\u2026". The Remove ads and Restore rows are hidden once owned (page code, not exercised further).
+- **Not tested:** Restore, Move (needs a second device), a refund or cancel and the daily re-check, anything on iOS. The Pro row still reads "Redeem code" when Pro comes from a purchase (cosmetic, not changed).
+- **Cleanup:** the owner approved deleting `preview/pro-preview-test`; it is deleted on GitHub and locally. The published preview bundle (flag on) stays on the preview channel until the next preview push; only phones with Preview versions on fetch it. Live (from main) still has `ENTITLEMENTS_LIVE = false`. The owner's phone was still on Preview versions at last report.
+- **Test purchase data is still in the database** (one purchase, one place, one entitlement). Not deleted: needs the owner's typed approval. Flag flip PR #10 is open and unmerged; merging it puts the Pro screen on real phones.
+
+**Website, merged on the owner's typed "merge", all live on geoziptag.com (Cloudflare Pages from main):**
+- #48 swipe the phone picture to change the feature screen (four dots under it, "Swipe to see more screens" on touch screens only); #49 the GPS photo stamps panel uses the same phone frame as the others (removed the tilted photo and the zoomed stamp card); #50 that panel uses `camera.webp` so all four panels are the same height (measured 528 px desktop, 493 px Pixel 7; was 454 and 424 for the first). Checked with Playwright only; not on a real phone or Safari. `site/assets/survey.webp` is now unused and left in place.
+
+**Other:** #47 (this ledger's Pro test plan with the preview branch name) merged 2026-12-16 as 949dc6a. Open PRs in this repo now: #8 (draft, stale) and #10 (draft, the flag flip), plus any listed by `gh pr list`.
 
 ## Update, later on 2026-12-15 (supersedes the "Backend" paragraph below where they differ)
 
