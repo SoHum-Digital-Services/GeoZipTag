@@ -5947,8 +5947,102 @@ function clearReportImages() {
 }
 $('reports').addEventListener('close', clearReportImages)
 
+// ---------- Save the report as a PDF file (Android app) ----------
+// The Android print dialog does not always offer "Save as PDF", so the app can make the file itself: the report is drawn
+// at A4 size (the same layout as the print view), cut into pages, and each page is stored as a JPEG inside a small PDF.
+// Text in this PDF is part of the page picture, not selectable. The browser app keeps using the print dialog.
+const REPORT_PAGE = { w: 794, h: 1123, top: 53, side: 53, bottom: 70, scale: 2 }   // CSS pixels at 96 dpi = A4
+const canSaveReportPdf = !!reportHost && typeof reportHost.saveReportPdf === 'function'
+function loadSvgImage(markup) {
+  // A data: address (not a blob: one) keeps the canvas readable once the picture is drawn on it.
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('report picture failed'))
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup)
+  })
+}
+async function reportPageJpegs(report, fontFace) {
+  const P = REPORT_PAGE
+  const box = document.createElement('div')
+  box.style.cssText = `position:absolute;left:-10000px;top:0;width:${P.w}px;padding:0 ${P.side}px;background:#fff;box-sizing:border-box`
+  const style = document.createElement('style')
+  style.textContent = fontFace + reportCss
+  box.append(style, report.cloneNode(true))
+  document.body.append(box)
+  const contentHeight = Math.max(1, Math.ceil(box.getBoundingClientRect().height))
+  box.style.position = 'static'
+  box.style.left = '0'
+  const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="${P.w}" height="${contentHeight}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(box)}</foreignObject></svg>`
+  box.remove()
+  const picture = await loadSvgImage(markup)
+  const slice = P.h - P.top - P.bottom
+  const pages = Math.max(1, Math.ceil(contentHeight / slice))
+  const out = []
+  for (let page = 0; page < pages; page++) {
+    const canvas = document.createElement('canvas')
+    canvas.width = P.w * P.scale
+    canvas.height = P.h * P.scale
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, P.top * P.scale, canvas.width, slice * P.scale)
+    ctx.clip()
+    ctx.drawImage(picture, 0, (P.top - page * slice) * P.scale, P.w * P.scale, contentHeight * P.scale)
+    ctx.restore()
+    ctx.fillStyle = '#7a8487'
+    ctx.font = `${10 * P.scale}px system-ui, sans-serif`
+    ctx.textBaseline = 'alphabetic'
+    ctx.textAlign = 'left'
+    ctx.fillText('GeoZiptag photo report', P.side * P.scale, (P.h - 30) * P.scale)
+    ctx.textAlign = 'right'
+    ctx.fillText(`Page ${page + 1} of ${pages}`, (P.w - P.side) * P.scale, (P.h - 30) * P.scale)
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+    if (!blob) throw new Error('report page failed')
+    out.push({ w: canvas.width, h: canvas.height, bytes: new Uint8Array(await blob.arrayBuffer()) })
+  }
+  return out
+}
+// A PDF with one full-page JPEG per page (A4: 595.28 x 841.89 points).
+function pdfFromJpegs(pages) {
+  const enc = new TextEncoder()
+  const chunks = []
+  let length = 0
+  const offsets = []
+  const put = (part) => { const bytes = typeof part === 'string' ? enc.encode(part) : part; chunks.push(bytes); length += bytes.length }
+  const begin = (number) => { offsets[number] = length; put(`${number} 0 obj\n`) }
+  put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n')
+  const count = pages.length
+  begin(1); put('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n')
+  begin(2); put(`<< /Type /Pages /Count ${count} /Kids [${pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}] >>\nendobj\n`)
+  pages.forEach((page, i) => {
+    const id = 3 + i * 3
+    begin(id); put(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${id + 2} 0 R >> >> /Contents ${id + 1} 0 R >>\nendobj\n`)
+    const content = 'q 595.28 0 0 841.89 0 0 cm /Im0 Do Q'
+    begin(id + 1); put(`<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`)
+    begin(id + 2); put(`<< /Type /XObject /Subtype /Image /Width ${page.w} /Height ${page.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.bytes.length} >>\nstream\n`)
+    put(page.bytes); put('\nendstream\nendobj\n')
+  })
+  const objects = 2 + count * 3
+  const xref = length
+  put(`xref\n0 ${objects + 1}\n0000000000 65535 f \n`)
+  for (let n = 1; n <= objects; n++) put(`${String(offsets[n]).padStart(10, '0')} 00000 n \n`)
+  put(`trailer\n<< /Size ${objects + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`)
+  const file = new Uint8Array(length)
+  let at = 0
+  for (const part of chunks) { file.set(part, at); at += part.length }
+  return file
+}
+if (canSaveReportPdf) {
+  $('printReport').textContent = 'Print'
+  $('saveReportPdf').hidden = false
+}
+
 $('reportForm').addEventListener('submit', async (event) => {
   event.preventDefault()
+  const asPdf = canSaveReportPdf && event.submitter?.id === 'saveReportPdf'
   const comparison = $('reportType').value === 'comparison'
   const chosenPhoto = $('reportPhoto').files[0]
   const photos = comparison ? [
@@ -5962,7 +6056,7 @@ $('reportForm').addEventListener('submit', async (event) => {
 
   clearReportImages()
   const report = $('reportDocument')
-  $('printReport').disabled = true
+  $('printReport').disabled = $('saveReportPdf').disabled = true
   $('reportStatus').textContent = 'Preparing report…'
   try {
     const { logo, font } = await loadReportAssets()
@@ -6038,7 +6132,21 @@ $('reportForm').addEventListener('submit', async (event) => {
     }
 
     const fileTitle = ['GeoZiptag', project || kind, new Date().toISOString().slice(0, 10)].join(' - ')
-    $('reportStatus').textContent = 'Choose Save as PDF in the print dialog to keep a copy.'
+    if (asPdf) {
+      $('reportStatus').textContent = 'Saving the PDF…'
+      const fontFace = font ? `@font-face { font-family: Inter; src: url(${font}) format("woff2"); font-weight: 400 700; }` : ''
+      let pdf
+      try { pdf = pdfFromJpegs(await reportPageJpegs(report, fontFace)) } catch (error) {
+        console.warn('Report PDF failed:', error?.message)
+        $('reportStatus').textContent = 'The PDF could not be made. Use Print instead.'
+        return
+      }
+      const name = ['GeoZiptag', (project || kind).replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'report', new Date().toISOString().slice(0, 10)].join('_') + '.pdf'
+      reportHost.saveReportPdf(name, await bytesToBase64(pdf))
+      $('reportStatus').textContent = 'The PDF is ready.'
+      return
+    }
+    $('reportStatus').textContent = canSaveReportPdf ? 'Choose a printer in the print dialog.' : 'Choose Save as PDF in the print dialog to keep a copy.'
     if (reportHost) {
       const fontFace = font ? `@font-face { font-family: Inter; src: url(${font}) format("woff2"); font-weight: 400 700; }` : ''
       const title = document.createElement('title')
@@ -6061,7 +6169,7 @@ $('reportForm').addEventListener('submit', async (event) => {
   } catch {
     $('reportStatus').textContent = 'A photo could not be opened. Try a JPEG or PNG image.'
   } finally {
-    $('printReport').disabled = false
+    $('printReport').disabled = $('saveReportPdf').disabled = false
   }
 })
 
