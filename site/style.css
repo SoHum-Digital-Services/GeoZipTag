@@ -253,15 +253,6 @@ dialog::backdrop{background:#010b1fe8}
  html{scroll-behavior:auto}
  *,*:before,*:after{transition:none!important}
 }
-#camera .art{padding-block:34px 66px}
-#camera .art a{width:52%;max-width:260px}
-.sample{border:5px solid white;box-shadow:0 20px 55px #03193336;transform:rotate(-5deg);border-radius:19px;overflow:hidden}
-.detail{position:absolute;left:11%;bottom:9%;width:78%;aspect-ratio:3.77;overflow:hidden;border:3px solid white;border-radius:16px;box-shadow:0 14px 40px #02153155;transition:transform .22s;background:#141920}
-.detail img{position:absolute;bottom:-10%;width:106%;max-width:none;left:-3%}
-#camera .art a:hover .detail{transform:scale(1.03)}
-#camera .art span{top:16px;right:16px}
-@media(max-width:930px){#camera .art a{width:65%}#camera .art span{width:32px;height:32px;right:9px;top:9px}.detail{left:5%;width:90%;border-radius:11px}}
-@media(max-width:720px){#camera .art a{width:54%;max-width:228px}.detail{width:min(84%,390px);left:50%;translate:-50%}}
 .art{touch-action:pan-y;padding-bottom:64px;-webkit-user-select:none;user-select:none}
 .art img{-webkit-user-drag:none}
 .swipe{position:absolute;left:0;right:0;bottom:8px;display:flex;flex-direction:column;align-items:center;gap:0}
