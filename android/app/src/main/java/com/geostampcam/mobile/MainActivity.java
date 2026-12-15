@@ -1098,6 +1098,32 @@ public final class MainActivity extends Activity {
             }
         }
 
+        /** Saves a report the page has already turned into a PDF (base64): to Downloads/GeoZipTag, or the share sheet before Android 10. */
+        @JavascriptInterface public void saveReportPdf(String filename, String encoded) {
+            if (filename == null || !filename.matches("[A-Za-z0-9_-]{1,100}\\.pdf")
+                    || encoded == null || encoded.length() > MAX_PAYLOAD) {
+                notifyUser("Could not save this report.");
+                return;
+            }
+            storage.execute(() -> {
+                try {
+                    byte[] bytes = Base64.decode(encoded, Base64.DEFAULT);
+                    if (bytes.length < 8 || bytes[0] != '%' || bytes[1] != 'P' || bytes[2] != 'D' || bytes[3] != 'F') {
+                        throw new IOException("Invalid PDF");
+                    }
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        savePdfToDownloads(filename, bytes);
+                    } else {
+                        File file = new File(CacheImageProvider.folder(MainActivity.this, "shared"), filename);
+                        try (OutputStream out = new FileOutputStream(file)) { out.write(bytes); }
+                        shareFile(CacheImageProvider.uriFor("shared", filename));
+                    }
+                } catch (IOException | IllegalArgumentException | SecurityException error) {
+                    notifyUser("Could not save this report.");
+                }
+            });
+        }
+
         @JavascriptInterface public void printReport(String html) {
             if (html == null || html.length() > MAX_PAYLOAD) {
                 notifyUser("This report is too large. Use smaller photos.");
@@ -1195,6 +1221,29 @@ public final class MainActivity extends Activity {
             return encoded.toByteArray();
         } finally {
             out.recycle();
+        }
+    }
+
+    private void savePdfToDownloads(String filename, byte[] bytes) throws IOException {
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, filename);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/GeoZipTag");
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) throw new IOException("Could not open Downloads");
+        boolean complete = false;
+        try {
+            write(uri, bytes);
+            values.clear();
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            if (getContentResolver().update(uri, values, null, null) != 1) {
+                throw new IOException("Could not finish saving");
+            }
+            complete = true;
+            notifyUser("Saved to Downloads/GeoZipTag.");
+        } finally {
+            if (!complete) getContentResolver().delete(uri, null, null);
         }
     }
 
@@ -1361,7 +1410,8 @@ public final class MainActivity extends Activity {
         runOnUiThread(() -> {
             String path = uri.getPath() == null ? "" : uri.getPath();
             Intent share = new Intent(Intent.ACTION_SEND).setType(path.endsWith(".mp4") ? "video/mp4"
-                    : path.endsWith(".webm") ? "video/webm" : path.endsWith(".csv") ? "text/csv" : "image/jpeg");
+                    : path.endsWith(".webm") ? "video/webm" : path.endsWith(".csv") ? "text/csv"
+                    : path.endsWith(".pdf") ? "application/pdf" : "image/jpeg");
             share.putExtra(Intent.EXTRA_STREAM, uri);
             share.setClipData(ClipData.newRawUri("Photo", uri));
             share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
