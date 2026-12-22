@@ -4718,13 +4718,44 @@ async function loadTeamRegister() {
     })
     teamRows = result.rows || []
     renderTeamRegister()
+    signPhotos()   // the entries show at once; their photos follow
     return true
   } catch (error) {
     $('teamRegisterSummary').textContent = error.message
     return false
   }
 }
-const photoLink = (path) => path ? `${teamServer.url}/storage/v1/object/public/${teamServer.bucket}/${path}` : ''
+// Photos are private: the server checks the manager PIN and answers with links that work for a few minutes.
+let photoLinks = new Map(), photoLinksUntil = 0, signingPhotos
+function signPhotos() {
+  const photos = teamRows.map(row => row.photo).filter(Boolean), pin = managerPin, rows = teamRows
+  if (!photos.length || !pin) return
+  const asked = signingPhotos = (async () => {
+    try {
+      const response = await fetch(`${teamServer.url}/functions/v1/geoziptag-photos`, {
+        method: 'POST', headers: { apikey: teamServer.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: team.code, pin, photos })
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data?.error || `The photo service answered ${response.status}`)
+      if (teamRows !== rows) return   // another period was opened, or the register was closed, meanwhile
+      photoLinks = new Map(Object.entries(data.links || {}))
+      photoLinksUntil = Date.now() + (data.expires_in - 30) * 1000
+      showPhotos()
+    } catch {
+      if (teamRows === rows) message('The photos could not be loaded. Check the internet and open the register again.', 4000)
+    } finally {
+      if (signingPhotos === asked) signingPhotos = undefined
+    }
+  })()
+}
+function showPhotos() {
+  for (const image of $('teamRegisterList').querySelectorAll('img.proof')) {
+    const link = photoLinks.get(image.dataset.photo)
+    if (link && image.src !== link) image.src = link
+  }
+}
+// Links that ran out while the register stayed open are asked for again.
+const refreshPhotos = () => { if (!signingPhotos && Date.now() > photoLinksUntil) signPhotos() }
 function renderTeamRegister() {
   const list = $('teamRegisterList')
   list.replaceChildren()
@@ -4747,8 +4778,14 @@ function renderTeamRegister() {
       image.className = 'proof'
       image.loading = 'lazy'
       image.alt = `Attendance photo of ${row.id}`
-      image.src = photoLink(row.photo)
-      image.addEventListener('click', () => window.open(photoLink(row.photo), '_blank'))
+      image.dataset.photo = row.photo
+      const link = photoLinks.get(row.photo)
+      if (link) image.src = link
+      image.addEventListener('error', refreshPhotos)
+      image.addEventListener('click', () => {
+        if (photoLinks.has(row.photo) && Date.now() < photoLinksUntil) window.open(photoLinks.get(row.photo), '_blank')
+        else { refreshPhotos(); message('Loading the photo. Tap it again in a moment.', 2500) }
+      })
       item.append(image)
     }
     // Line 1: who and Log in/out; line 2: when, where and from which phone.
@@ -4789,11 +4826,11 @@ for (const button of document.querySelectorAll('[data-period]')) {
   })
 }
 $('teamEmployeeFilter').addEventListener('change', loadTeamRegister)
-$('teamRegisterSheet').addEventListener('close', () => { managerPin = ''; teamRows = []; teamSection = 'all'; $('teamRegisterList').replaceChildren() })
+$('teamRegisterSheet').addEventListener('close', () => { managerPin = ''; teamRows = []; photoLinks = new Map(); photoLinksUntil = 0; teamSection = 'all'; $('teamRegisterList').replaceChildren() })
 $('exportTeamRegister').addEventListener('click', () => exportCsv(`GeoZipTag-team-${team.code}-${new Date().toISOString().slice(0, 10)}.csv`,
   ['Date', 'Time', 'Employee ID', 'Name', 'Section', 'Sub-section', 'Log', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo', 'Phone'],
   teamShown().slice().reverse().map(row => [row.date, row.clock, row.id, row.name, row.section || '', row.sub || '', logWord(row.action), row.status,
-    row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), photoLink(row.photo), row.device])))
+    row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), row.photo ? 'Yes' : '', row.device])))
 updateTeamSummary()
 
 // ---- Photo / Video modes (slide sideways on the camera, or tap the label) ----

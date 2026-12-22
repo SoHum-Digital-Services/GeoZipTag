@@ -5,3 +5,7 @@
 # The console and the app send no Supabase JWT. The function authenticates for itself:
 # HMAC for admin calls, a verified SoHum token for join_team, rate limits for the public calls.
 verify_jwt = false
+
+[functions.geoziptag-photos]
+# The app sends no Supabase JWT (it has no user accounts). The function checks the team code and manager PIN itself.
+verify_jwt = false
