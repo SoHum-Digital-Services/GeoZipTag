@@ -15,13 +15,12 @@ function setup(options: { down?: boolean; missing?: string[] } = {}) {
       const path = input.slice(URL_.length), body = JSON.parse(init.body as string)
       calls.push({ path, body, key: new Headers(init.headers).get('apikey') })
       if (options.down) return Promise.resolve(new Response('busy', { status: 503 }))
-      if (path === '/rest/v1/rpc/geoziptag_list') {
+      if (path === '/rest/v1/rpc/geoziptag_register_check') {
         if (body.p_code !== 'TEST-0001') return Promise.resolve(Response.json({ error: 'Unknown team code' }))
-        if (body.p_pin !== '123456') return Promise.resolve(Response.json({ error: 'Wrong manager PIN' }))
-        return Promise.resolve(Response.json({ team: 'Test', code: 'TEST-0001', rows: [] }))
-      }
-      if (path === '/rest/v1/rpc/geoziptag_join') {
-        return Promise.resolve(Response.json({ code: 'TEST-0001', name: 'Test', team: TEAM }))
+        if (body.p_pin !== (body.p_manager === 'M1' ? '222222' : '123456')) {
+          return Promise.resolve(Response.json({ error: 'Wrong manager PIN' }))
+        }
+        return Promise.resolve(Response.json({ team: TEAM }))
       }
       if (path === `/storage/v1/object/sign/${BUCKET}`) {
         return Promise.resolve(
@@ -74,6 +73,16 @@ Deno.test('a wrong PIN or team code gives no links and nothing is signed', async
   const unknown = await t.ask({ code: 'NOPE-0000', pin: '123456', photos: [`${TEAM}/a.jpg`] })
   assertEquals([unknown.status, unknown.body], [403, { error: 'Unknown team code' }])
   assertEquals(t.signed().length, 0)
+})
+
+Deno.test('a manager is checked with their own ID; without one it is the owner', async () => {
+  const t = setup()
+  const photos = [`${TEAM}/a.jpg`]
+  assertEquals((await t.ask({ code: 'TEST-0001', manager: 'M1', pin: '222222', photos })).status, 200)
+  assertEquals((await t.ask({ code: 'TEST-0001', manager: 'M1', pin: '123456', photos })).status, 403)
+  assertEquals((await t.ask({ code: 'TEST-0001', pin: '222222', photos })).status, 403)
+  assertEquals((await t.ask({ code: 'TEST-0001', manager: 5, pin: '222222', photos })).status, 400)
+  assertEquals(t.calls[0].body.p_manager, 'M1')
 })
 
 Deno.test("another team's photos and odd paths are never signed", async () => {

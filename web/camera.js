@@ -4260,7 +4260,7 @@ function showHubPage(page, { quiet = false } = {}) {
   $('hubAdd').hidden = !(page === 'employees' || page === 'shifts')
   $('hubScroll').scrollTop = 0; $('attendanceHub').classList.remove('collapsed')
   if (page === 'register') renderRegister()
-  if (page === 'team') updateTeamSummary()
+  if (page === 'team') { updateTeamSummary(); refreshTeam() }
   renderHub()
   if (!quiet) haptic()
 }
@@ -4472,14 +4472,17 @@ $('clearRegister').addEventListener('click', () => {
   updateEmployeeSummary()
 })
 
-// ---- Shared register (online): teams join with a code; a manager PIN opens everyone's entries ----
+// ---- Shared register (online): teams join with a code; the owner and each manager open everyone's entries with their own PIN ----
 // Supabase: the tables are closed; these functions are the only way in (see the GeoZiptag migration).
 const teamServer = { url: 'https://ziebgspujtdzkiwyybsa.supabase.co', key: 'sb_publishable_cp3vrEcGluNQ6Cv6uXAEeQ_ZAdJ9NRv', bucket: 'geoziptag-photos' }
 const teamKey = 'geoziptagTeam', queueKey = 'geoziptagTeamQueue'
 let team = loadJson(teamKey, null)
 let teamQueue = loadJson(queueKey, [])
 if (!Array.isArray(teamQueue)) teamQueue = []
-let syncing, lastSyncAt, lastSyncError, managerPin = ''
+const managerIdKey = 'geoziptagManagerId'
+let syncing, lastSyncAt, lastSyncError
+let managerId = '', managerPin = ''   // who has the register open now; without an ID it is the team's owner
+const teamTitle = (of = team) => of.organisation ? `${of.organisation}, ${of.name}` : of.name
 if (typeof preferences.sharePhotos !== 'boolean') preferences.sharePhotos = true
 
 async function teamCall(name, body) {
@@ -4495,9 +4498,10 @@ async function teamCall(name, body) {
   }
   const data = await response.json().catch(() => null)
   if (!response.ok) throw new Error(data?.message || `The shared register answered ${response.status}`)
-  if (data?.error) throw new Error(data.error)
+  if (data?.error) throw Object.assign(new Error(data.error), { refused: true })   // the server's own "no", not a lost connection
   return data
 }
+const asManager = () => ({ p_code: team.code, p_manager: managerId, p_pin: managerPin })
 const deviceLabel = /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Web'
 const newRef = () => crypto.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
 function saveQueue() {
@@ -4623,12 +4627,14 @@ $('sendNotNow').addEventListener('click', () => { toastHide($('sendBar')); messa
 function updateTeamSummary() {
   const held = heldCount()
   updateSendTeamRow()
-  $('teamSummary').textContent = team ? `${team.name} · ${held ? `${held} waiting for you to send` : teamQueue.length ? `${teamQueue.length} waiting to send` : 'all sent'}` : 'Send attendance to your team online'
+  $('teamSummary').textContent = team ? `${teamTitle()} · ${held ? `${held} waiting for you to send` : teamQueue.length ? `${teamQueue.length} waiting to send` : 'all sent'}` : 'Send attendance to your team online'
   if (!$('sendBar').hidden) showSendBar()   // keeps the question in step (an Undo may have removed the entries)
   if (!$('attendanceHub').open || hubPage !== 'team') return
   $('teamJoined').hidden = !team
   $('teamNotJoined').hidden = !!team
   if (!team) return
+  $('teamOrganisation').textContent = team.organisation || ''
+  $('teamOrganisation').hidden = !team.organisation
   $('teamName').textContent = team.name
   $('teamCode').textContent = team.code
   $('sharePhotos').checked = preferences.sharePhotos
@@ -4643,35 +4649,43 @@ function updateTeamSummary() {
     : lastSyncAt ? `Everything is sent (last at ${lastSyncAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}).` : 'Everything is sent.'
 }
 function joinedTeam(result) {
-  team = { code: result.code, name: result.name, team: result.team }
+  team = { code: result.code, name: result.name, team: result.team, organisation: result.organisation || undefined }
   try { localStorage.setItem(teamKey, JSON.stringify(team)) } catch {}
   updateTeamSummary()
+}
+// The owner can name the organisation after phones have joined: opening the Team page picks it up.
+async function refreshTeam() {
+  const asked = team?.code
+  if (!asked) return
+  const now = await teamCall('geoziptag_find_team', { p_code: asked }).catch(() => undefined)
+  if (now?.team && team?.code === asked && now.organisation !== team.organisation) joinedTeam(now)
 }
 $('joinTeam').addEventListener('click', async () => {
   const code = $('joinCode').value.trim().toUpperCase()
   if (!code) return
   $('teamStatus').textContent = 'Joining…'
   try {
-    const result = await teamCall('geoziptag_join', { p_code: code })
+    const result = await teamCall('geoziptag_find_team', { p_code: code })
     if (!result?.team) throw new Error('No team has that code. Check it with your manager.')
-    joinedTeam(result)
     $('teamStatus').textContent = ''
+    if (confirm(`Join ${teamTitle(result)}?\n\nAttendance you send goes to this team's managers.`)) joinedTeam(result)
   } catch (error) { $('teamStatus').textContent = error.message }
 })
 $('createTeam').addEventListener('click', async () => {
-  const name = $('newTeamName').value.trim(), pin = $('newTeamPin').value.trim()
+  const organisation = $('newOrganisation').value.trim(), name = $('newTeamName').value.trim(), pin = $('newTeamPin').value.trim()
+  if (organisation.length < 2) { $('teamStatus').textContent = 'Type the name of your organisation.'; return }
   if (name.length < 2) { $('teamStatus').textContent = 'Give the team a name.'; return }
-  if (!/^\d{6}$/.test(pin)) { $('teamStatus').textContent = 'The manager PIN must be 6 digits.'; return }
+  if (!/^\d{6}$/.test(pin)) { $('teamStatus').textContent = 'The PIN must be 6 digits.'; return }
   $('teamStatus').textContent = 'Creating the team…'
   try {
-    joinedTeam(await teamCall('geoziptag_create_team', { p_name: name, p_pin: pin }))
+    joinedTeam(await teamCall('geoziptag_start_team', { p_organisation: organisation, p_name: name, p_pin: pin }))
     $('newTeamPin').value = ''
     $('teamStatus').textContent = ''
     message(`Team created. Its code is ${team.code}: share it with your team.`, 6000)
   } catch (error) { $('teamStatus').textContent = error.message }
 })
 $('shareTeamCode').addEventListener('click', async () => {
-  const text = `Join our GeoZiptag attendance team "${team.name}": open GeoZiptag > Settings > Shared register and enter the code ${team.code}`
+  const text = `Join our GeoZiptag attendance team "${teamTitle()}": open GeoZiptag > Settings > Shared register and enter the code ${team.code}`
   try { if (navigator.share) { await navigator.share({ text }); return } } catch (error) { if (error.name === 'AbortError') return }
   try { await navigator.clipboard.writeText(text); message('Team code copied.', 2500) } catch { message(`Team code: ${team.code}`, 6000) }
 })
@@ -4701,7 +4715,8 @@ $('leaveTeam').addEventListener('click', () => {
   team = null
   teamQueue = []
   saveQueue()
-  try { localStorage.removeItem(teamKey) } catch {}
+  try { localStorage.removeItem(teamKey); localStorage.removeItem(managerIdKey) } catch {}
+  $('managerId').value = $('managerPin').value = ''
   updateTeamSummary()
 })
 
@@ -4713,27 +4728,38 @@ async function loadTeamRegister() {
   if (since) since.setHours(0, 0, 0, 0)
   $('teamRegisterSummary').textContent = 'Loading…'
   try {
-    const result = await teamCall('geoziptag_list', {
-      p_code: team.code, p_pin: managerPin, p_from: since ? since.toISOString() : null, p_employee: $('teamEmployeeFilter').value.trim() || null, p_limit: 2000
+    const result = await teamCall('geoziptag_open_register', {
+      ...asManager(), p_from: since ? since.toISOString() : null, p_employee: $('teamEmployeeFilter').value.trim() || null, p_limit: 2000
     })
     teamRows = result.rows || []
+    showRegisterUser(result)
     renderTeamRegister()
     signPhotos()   // the entries show at once; their photos follow
     return true
   } catch (error) {
+    if (error.refused) { teamRows = []; photoLinks = new Map(); renderTeamRegister() }   // removed, or the PIN was changed: nothing stays on show
     $('teamRegisterSummary').textContent = error.message
     return false
   }
 }
+// Who has the register open, and what they may do: the owner also gets the Managers page.
+function showRegisterUser(result) {
+  $('registerWho').textContent = `${result.organisation ? `${result.organisation}, ` : ''}${result.team} · opened by ${result.owner ? 'the owner' : `${result.who} (${result.manager_id})`}`
+  $('openManagers').hidden = !result.owner
+  $('registerPinHint').hidden = !result.change_pin
+  $('registerPinHint').textContent = result.owner
+    ? 'Other people may know this PIN from before managers had their own. Change it, then add your managers.'
+    : 'The owner chose this PIN for you. Change it to one only you know.'
+}
 // Photos are private: the server checks the manager PIN and answers with links that work for a few minutes.
 let photoLinks = new Map(), photoLinksUntil = 0, signingPhotos
 function signPhotos() {
-  const photos = teamRows.map(row => row.photo).filter(Boolean), pin = managerPin, rows = teamRows
+  const photos = teamRows.map(row => row.photo).filter(Boolean), manager = managerId, pin = managerPin, rows = teamRows
   if (!photos.length || !pin) return
   const asked = signingPhotos = (async () => {
     try {
       const response = await fetch(`${teamServer.url}/functions/v1/geoziptag-photos`, {
-        method: 'POST', headers: { apikey: teamServer.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: team.code, pin, photos })
+        method: 'POST', headers: { apikey: teamServer.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ code: team.code, manager, pin, photos })
       })
       const data = await response.json()
       if (!response.ok) throw new Error(data?.error || `The photo service answered ${response.status}`)
@@ -4806,13 +4832,15 @@ function renderTeamRegister() {
 }
 $('teamSectionFilter').addEventListener('change', () => { teamSection = $('teamSectionFilter').value; renderTeamRegister() })
 $('openTeamRegister').addEventListener('click', async () => {
+  managerId = $('managerId').value.trim().toUpperCase()
   managerPin = $('managerPin').value.trim()
-  if (!/^\d{6}$/.test(managerPin)) { $('managerStatus').textContent = 'Enter the 6-digit manager PIN.'; return }
+  if (!/^\d{6}$/.test(managerPin)) { $('managerStatus').textContent = 'Enter your 6-digit PIN.'; return }
   $('managerStatus').textContent = 'Opening…'
   teamPeriod = 1
   for (const button of document.querySelectorAll('[data-period]')) button.setAttribute('aria-pressed', String(button.dataset.period === '1'))
   $('teamEmployeeFilter').value = ''
   if (await loadTeamRegister()) {
+    try { localStorage.setItem(managerIdKey, managerId) } catch {}   // the ID only, never the PIN
     $('managerStatus').textContent = ''
     $('attendanceHub').close()
     $('teamRegisterSheet').showModal()
@@ -4826,11 +4854,115 @@ for (const button of document.querySelectorAll('[data-period]')) {
   })
 }
 $('teamEmployeeFilter').addEventListener('change', loadTeamRegister)
-$('teamRegisterSheet').addEventListener('close', () => { managerPin = ''; teamRows = []; photoLinks = new Map(); photoLinksUntil = 0; teamSection = 'all'; $('teamRegisterList').replaceChildren() })
-$('exportTeamRegister').addEventListener('click', () => exportCsv(`GeoZipTag-team-${team.code}-${new Date().toISOString().slice(0, 10)}.csv`,
-  ['Date', 'Time', 'Employee ID', 'Name', 'Section', 'Sub-section', 'Log', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo', 'Phone'],
-  teamShown().slice().reverse().map(row => [row.date, row.clock, row.id, row.name, row.section || '', row.sub || '', logWord(row.action), row.status,
-    row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), row.photo ? 'Yes' : '', row.device])))
+$('teamRegisterSheet').addEventListener('close', () => { for (const id of ['pinSheet', 'managersSheet']) if ($(id).open) $(id).close(); managerId = managerPin = ''; teamRows = []; photoLinks = new Map(); photoLinksUntil = 0; teamSection = 'all'; $('teamRegisterList').replaceChildren() })
+// The export is written in the owner's record first, which also checks that this manager still has access.
+$('exportTeamRegister').addEventListener('click', async () => {
+  const rows = teamShown().slice().reverse()
+  $('exportTeamRegister').disabled = true
+  try {
+    await teamCall('geoziptag_note_export', { ...asManager(), p_entries: rows.length })
+    await exportCsv(`GeoZipTag-team-${team.code}-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Date', 'Time', 'Employee ID', 'Name', 'Section', 'Sub-section', 'Log', 'Status', 'Place', 'Address', 'Latitude', 'Longitude', 'Photo', 'Phone'],
+      rows.map(row => [row.date, row.clock, row.id, row.name, row.section || '', row.sub || '', logWord(row.action), row.status,
+        row.place, row.address, row.lat?.toFixed?.(6), row.lon?.toFixed?.(6), row.photo ? 'Yes' : '', row.device]))
+  } catch (error) { $('teamRegisterSummary').textContent = `Not exported. ${error.message}` }
+  finally { $('exportTeamRegister').disabled = !teamShown().length }
+})
+
+// ---- The owner's Managers page: the organisation's name, who can open the register, and the record ----
+const when = (time) => new Date(time).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+const recordText = {
+  open: () => 'opened the register', export: (line) => `exported ${line.entries} entr${line.entries === 1 ? 'y' : 'ies'}`,
+  add: (line) => `added ${line.about}`, remove: (line) => `removed ${line.about}`, new_pin: (line) => `gave ${line.about} a new PIN`,
+  change_pin: () => 'changed their own PIN', organisation: (line) => `named the organisation ${line.about}`
+}
+async function ownerCall(p_do, more, done = '') {   // every answer is the page as it now stands
+  $('managersStatus').textContent = p_do === 'show' ? 'Loading…' : 'Saving…'
+  try {
+    renderManagers(await teamCall('geoziptag_owner', { p_code: team.code, p_pin: managerPin, p_do, ...more }))
+    $('managersStatus').textContent = done
+    return true
+  } catch (error) {
+    $('managersStatus').textContent = error.message
+    return false
+  } finally { if (p_do !== 'show') $('managersSheet').scrollTop = 0 }   // the answer is at the top
+}
+function renderManagers(page) {
+  $('organisationName').value = page.organisation || ''
+  if ((page.organisation || undefined) !== team.organisation) joinedTeam({ ...team, organisation: page.organisation })
+  $('managersList').replaceChildren(managerRow({ name: 'You', about: 'Owner' }), ...page.managers.map(manager => managerRow({
+    ...manager, about: [manager.id, manager.locked ? 'locked for 15 minutes after wrong PINs' : manager.opened ? `last opened ${when(manager.opened)}` : 'not opened yet'].join(' · ')
+  })))
+  $('registerRecord').replaceChildren(...(page.record.length ? page.record.map(line => {
+    const row = el('div', 'record-row')
+    row.append(el('span', '', `${line.id ? `${line.who} (${line.id})` : 'Owner'} ${recordText[line.action]?.(line) || line.action}`), el('small', '', when(line.at)))
+    return row
+  }) : [el('p', 'register-empty', 'Nothing yet.')]))
+}
+function managerRow({ id, name, about }) {
+  const row = el('div', 'manager-row'), text = el('div')
+  text.append(el('strong', '', name), el('small', '', about))
+  row.append(text)
+  if (!id) return row
+  const newPin = el('button', '', 'New PIN'), remove = el('button', 'remove', 'Remove')
+  newPin.type = remove.type = 'button'
+  newPin.setAttribute('aria-label', `New PIN for ${name}`); remove.setAttribute('aria-label', `Remove ${name}`)
+  newPin.addEventListener('click', () => openPinSheet({ id, name }))
+  remove.addEventListener('click', () => {
+    if (confirm(`Remove ${name} (${id})? Their PIN stops working at once.`)) ownerCall('remove', { p_id: id }, `${name} can no longer open the register.`)
+  })
+  row.append(newPin, remove)
+  return row
+}
+$('openManagers').addEventListener('click', () => {
+  $('managersList').replaceChildren(); $('registerRecord').replaceChildren()
+  $('managersSheet').showModal()
+  ownerCall('show')
+})
+$('organisationForm').addEventListener('submit', event => {
+  event.preventDefault()
+  ownerCall('organisation', { p_name: $('organisationName').value.trim() }, 'Saved. Staff see this name before they join.')
+})
+$('addManagerForm').addEventListener('submit', async event => {
+  event.preventDefault()
+  const name = $('addManagerName').value.trim(), id = $('addManagerId').value.trim().toUpperCase(), pin = $('addManagerPin').value.trim()
+  if (await ownerCall('add', { p_name: name, p_id: id, p_new_pin: pin }, `Added. Tell ${name} three things: the team code ${team.code}, the manager ID ${id} and the PIN you chose.`)) $('addManagerForm').reset()
+})
+
+// One sheet for a new PIN: your own (asks for the PIN you have now), or one the owner gives a manager.
+let pinFor
+function openPinSheet(manager) {
+  pinFor = manager
+  $('pinForm').reset()
+  $('pinTitle').textContent = manager ? `New PIN for ${manager.name}` : 'Change my PIN'
+  $('pinOwn').hidden = $('pinAgainRow').hidden = !!manager
+  $('pinNew').type = manager ? 'text' : 'password'   // the owner has to read it out to the manager
+  $('pinSheetStatus').textContent = manager ? 'Their old PIN stops working. Tell them the new one.' : ''
+  $('pinSheet').showModal()
+}
+$('changeMyPin').addEventListener('click', () => openPinSheet())
+$('pinForm').addEventListener('submit', async event => {
+  event.preventDefault()
+  const say = (text) => { $('pinSheetStatus').textContent = text }, next = $('pinNew').value.trim()
+  if (!/^\d{6}$/.test(next)) { say('The new PIN must be 6 digits.'); return }
+  if (pinFor) {
+    const { id, name } = pinFor
+    $('pinSheet').close()
+    ownerCall('new_pin', { p_id: id, p_new_pin: next }, `${name} has a new PIN. Tell them.`)
+    return
+  }
+  if (next !== $('pinAgain').value.trim()) { say('The two new PINs are not the same.'); return }
+  say('Saving…')
+  try {
+    await teamCall('geoziptag_change_pin', { ...asManager(), p_pin: $('pinNow').value.trim(), p_new_pin: next })
+    managerPin = next
+    $('registerPinHint').hidden = false
+    $('registerPinHint').textContent = 'Your PIN is changed. Use the new one from now on.'
+    $('pinSheet').close()
+  } catch (error) { say(error.message) }
+})
+$('pinSheet').addEventListener('close', () => $('pinForm').reset())
+try { $('managerId').value = localStorage.getItem(managerIdKey) || '' } catch {}
 updateTeamSummary()
 
 // ---- Photo / Video modes (slide sideways on the camera, or tap the label) ----
@@ -6966,3 +7098,148 @@ if (typeof android !== 'undefined' && android && typeof android.updateInfo === '
 }
 // The page started properly: an update being served is good (otherwise it is rolled back).
 try { android?.otaConfirm?.() } catch {}
+
+// ---- PREVIEW BRANCH ONLY, never for main: manager PINs with a practice team ----
+// The server side of manager PINs is not live yet. So a practice team answers inside this page: made-up people, nothing saved
+// or sent, and the phone's own data comes back when it ends (the tour's way of doing that, see geoziptagDemo). Outside the
+// practice, a real team goes on with the calls the live app uses, with one shared PIN and no organisation name.
+const liveTeamCall = teamCall, liveSignPhotos = signPhotos, liveShowUser = showRegisterUser
+let practice
+teamCall = async (name, body) => {
+  if (practice) {
+    await new Promise(r => setTimeout(r, 250))
+    const answer = practice(name.replace('geoziptag_', ''), body)
+    if (answer?.error) throw Object.assign(new Error(answer.error), { refused: true })
+    return answer
+  }
+  const { p_manager, p_organisation, ...rest } = body
+  if (name === 'geoziptag_find_team') return liveTeamCall('geoziptag_join', body)
+  if (name === 'geoziptag_start_team') return liveTeamCall('geoziptag_create_team', rest)
+  if (name === 'geoziptag_note_export') return { noted: true }
+  if (name === 'geoziptag_open_register') {
+    if (p_manager) throw new Error('Manager IDs work only in the practice team for now. Leave the ID empty for your real team.')
+    return { ...await liveTeamCall('geoziptag_list', rest), owner: true }
+  }
+  if (/^geoziptag_(owner|change_pin)$/.test(name)) throw new Error('This works only in the practice team for now.')
+  return liveTeamCall(name, body)
+}
+showRegisterUser = (result) => {
+  liveShowUser(result)
+  if (!practice) $('openManagers').hidden = $('changeMyPin').hidden = true
+}
+signPhotos = () => {
+  if (!practice) return liveSignPhotos()
+  photoLinks = new Map(teamRows.filter(row => row.photo).map(row => [row.photo, row.photo])); photoLinksUntil = Infinity
+  showPhotos()
+}
+
+// The same rules as supabase/migrations/0006_geoziptag_manager_pins.sql, for one team at a time in this page's memory.
+function practiceServer() {
+  const teams = [], digits = /^\d{6}$/, clean = (text) => String(text || '').trim()
+  const two = (n) => String(n).padStart(2, '0'), today = new Date()
+  const row = (id, name, action, h, m, status, photo) => {
+    const at = new Date(today); at.setHours(h, m, 0, 0)
+    return { id, name: `Demo · ${name}`, action, time: at.toISOString(), date: `${two(at.getDate())}/${two(at.getMonth() + 1)}/${at.getFullYear()}`, clock: `${two(h)}:${two(m)}:00`, place: 'Demo Office', status, device: 'Android', photo: photo && new URL('assets/stamp-example.jpg', document.baseURI).href }
+  }
+  const rows = [row('DEMO003', 'Meena Iyer', 'weekoff', 9, 40, 'WEEK OFF'), row('DEMO002', 'Ravi Kumar', 'in', 9, 24, 'LATE 24 MIN', true), row('DEMO001', 'Anita Rao', 'in', 8, 57, 'ON TIME', true)]
+  const find = (code) => teams.find(item => item.code === clean(code).toUpperCase())
+  const about = (item) => ({ code: item.code, name: item.name, team: item.team, organisation: item.organisation })
+  const note = (item, who, action, extra) => {
+    if (action === 'open' && item.record.some(line => line.action === 'open' && line.by === who && Date.now() - new Date(line.at) < 600000)) return
+    item.record.unshift({ at: new Date().toISOString(), action, by: who, who: who === item.owner ? 'Owner' : who.name, id: who.id, ...extra })
+  }
+  const signIn = (code, id, pin) => {
+    const item = find(code), wanted = clean(id).toUpperCase()
+    if (!item) return { error: 'Unknown team code' }
+    const who = wanted ? item.managers.find(manager => manager.id === wanted) : item.owner
+    if (who?.failed >= 10 && Date.now() - who.since < 900000) return { error: 'Too many wrong PINs. Try again in 15 minutes.' }
+    if (who?.pin !== pin) {
+      if (who) { if (!(Date.now() - who.since < 900000)) { who.failed = 0; who.since = Date.now() } who.failed++ }
+      return { error: wanted ? 'Wrong manager ID or PIN' : 'Wrong PIN. If the owner gave you a manager ID, type it too.' }
+    }
+    who.failed = 0
+    return { item, who }
+  }
+  const page = (item) => ({
+    organisation: item.organisation,
+    managers: item.managers.map(manager => ({ id: manager.id, name: manager.name, locked: manager.failed >= 10 && Date.now() - manager.since < 900000,
+      opened: item.record.find(line => line.action === 'open' && line.by === manager)?.at })).sort((a, b) => a.name.localeCompare(b.name)),
+    record: item.record.map(({ by, ...line }) => line)
+  })
+  const calls = {
+    find_team: ({ p_code }) => { const item = find(p_code); return item ? about(item) : null },
+    start_team: ({ p_organisation, p_name, p_pin }) => {
+      const code = `${(p_name.toUpperCase().replace(/[^A-Z]/g, '') + 'TEAM').slice(0, 4)}-${two(Math.floor(Math.random() * 100))}${two(Math.floor(Math.random() * 100))}`
+      const item = { code, name: clean(p_name), team: newRef(), organisation: clean(p_organisation), owner: { pin: p_pin, own: true }, managers: [], record: [] }
+      teams.push(item)
+      return about(item)
+    },
+    open_register: ({ p_code, p_manager, p_pin, p_employee }) => {
+      const { error, item, who } = signIn(p_code, p_manager, p_pin)
+      if (error) return { error }
+      note(item, who, 'open')
+      return { team: item.name, code: item.code, organisation: item.organisation, who: who.name || 'Owner', manager_id: who.id, owner: who === item.owner, change_pin: !who.own,
+        rows: rows.filter(entry => !p_employee || entry.id === p_employee.toUpperCase()) }
+    },
+    note_export: ({ p_code, p_manager, p_pin, p_entries }) => {
+      const { error, item, who } = signIn(p_code, p_manager, p_pin)
+      if (error) return { error }
+      note(item, who, 'export', { entries: p_entries })
+      return { noted: true }
+    },
+    change_pin: ({ p_code, p_manager, p_pin, p_new_pin }) => {
+      const { error, item, who } = signIn(p_code, p_manager, p_pin)
+      if (error) return { error }
+      if (p_new_pin === p_pin) return { error: 'That is the PIN you have now. Choose a different one.' }
+      if (who === item.owner && item.managers.some(manager => manager.pin === p_new_pin)) return { error: 'Choose a different PIN: a manager has this one.' }
+      who.pin = p_new_pin; who.own = true
+      note(item, who, 'change_pin')
+      return { changed: true }
+    },
+    owner: ({ p_code, p_pin, p_do, p_id, p_name, p_new_pin }) => {
+      const { error, item, who } = signIn(p_code, '', p_pin)
+      if (error) return { error }
+      const id = clean(p_id).toUpperCase(), name = clean(p_name), manager = item.managers.find(one => one.id === id)
+      if (p_do === 'add' || p_do === 'new_pin') {
+        if (!digits.test(p_new_pin)) return { error: 'The manager\'s PIN must be 6 digits.' }
+        if (p_new_pin === p_pin) return { error: 'Choose a different PIN: this one is yours.' }
+      }
+      if (p_do === 'organisation') {
+        if (name.length < 2) return { error: 'Type the organisation\'s name.' }
+        item.organisation = name; note(item, who, p_do, { about: name })
+      }
+      if (p_do === 'add') {
+        if (!/^[A-Z0-9][A-Z0-9._-]{0,19}$/.test(id) || id === 'OWNER') return { error: 'The manager ID can have letters, numbers, dots and dashes, up to 20.' }
+        if (name.length < 2) return { error: 'Type the manager\'s name.' }
+        if (manager) return { error: 'A manager already has that ID.' }
+        item.managers.push({ id, name, pin: p_new_pin }); note(item, who, p_do, { about: `${name} (${id})` })
+      }
+      if (p_do === 'new_pin') { Object.assign(manager, { pin: p_new_pin, own: false, failed: 0 }); note(item, who, p_do, { about: `${manager.name} (${id})` }) }
+      if (p_do === 'remove') { item.managers = item.managers.filter(one => one !== manager); note(item, who, p_do, { about: `${manager.name} (${id})` }) }
+      return page(item)
+    }
+  }
+  return (name, body) => calls[name]?.(body) ?? null
+}
+{
+  const card = el('div', 'practice-card'), start = el('button', 'primary', 'Try it with a practice team')
+  start.type = 'button'; start.id = 'startPractice'
+  card.append(el('strong', '', 'New: a PIN for each manager'), el('p', 'hint', 'In this preview it works in a practice team, with made-up people. Nothing is saved or sent. Your real team works as before, with its one PIN and no organisation name yet.'), start)
+  $('hubTeam').prepend(card)
+  start.addEventListener('click', () => {
+    if (demoOn) return
+    const day = new Date(); day.setHours(9, 0, 0, 0)
+    window.geoziptagDemo.begin(tourData(day))
+    practice = practiceServer()
+    card.hidden = true
+    $('changeMyPin').hidden = false
+    $('newOrganisation').value = 'Demo Temple'; $('newTeamName').value = 'Main Office'
+    $('managerId').value = $('managerPin').value = $('newTeamPin').value = $('teamStatus').textContent = ''
+    const bar = el('div', 'practice-bar'), end = el('button', '', 'End practice')
+    end.type = 'button'
+    end.addEventListener('click', () => window.geoziptagDemo.end())
+    bar.append(el('span', '', 'Practice team. Nothing is saved or sent.'), end)
+    setInterval(() => { const parent = [...document.querySelectorAll('dialog[open]')].at(-1) || document.body; if (bar.parentNode !== parent) parent.append(bar) }, 150)   // stays on top of whatever is open
+    openHub('team')
+  })
+}

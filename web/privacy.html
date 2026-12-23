@@ -57,10 +57,14 @@
 
   <h2>Shared online register (optional)</h2>
   <p>Only if you join a team with a team code, each attendance entry is also sent to that team's shared register so
-  the team manager can see it. An entry contains: the employee ID and name, log in or log out, the date and time,
+  the team's managers can see it. An entry contains: the employee ID and name, log in or log out, the date and time,
   the place, address and coordinates, and a small, low-resolution copy of the photo. It is stored on Supabase
-  servers and can be read only by someone with the team's manager PIN. It is sent over an encrypted connection and
+  servers and can be read only by the team's owner and the managers the owner adds, each with their own PIN. It is sent over an encrypted connection and
   is not sold or shared with anyone else. Leave the team in Settings to stop sending entries.</p>
+  <p>For each team we also store the organisation's name, the name and manager ID of each manager (typed by the team's owner), and a
+  record of who opened or exported the register, who was added or removed, and when. Only the team's owner can see that record. Each
+  line is removed after a year. PINs are stored only in a scrambled form that we cannot read. To stop people guessing PINs, a
+  scrambled count (not your internet address) of wrong tries from one internet connection is kept for a short time.</p>
 
   <h2>Property links (optional)</h2>
   <p>A property link opens all the photos of one property, such as a house for rent, from one link. Only if you make one, and only
@@ -102,6 +106,7 @@
     <tr><td>Microphone audio</td><td>Sound for videos</td><td>Only inside videos you share</td></tr>
     <tr><td>Advertising ID, IP address</td><td>Banner ad in the photo view</td><td>To Google AdMob, which shows the ad</td></tr>
     <tr><td>Employee ID, name, attendance</td><td>Attendance stamp and register</td><td>Only to your team's register, if you joined one</td></tr>
+    <tr><td>Manager name and ID, record of opening the register</td><td>So a team's owner knows who can open the register, and who did</td><td>Only to that team's register</td></tr>
   </table>
 
   <h2>Deleting your data</h2>

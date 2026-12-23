@@ -484,7 +484,7 @@
   <div id="teamJoined" hidden>
     <div class="status-card">
       <span class="status-icon" aria-hidden="true"><svg class="icon"><use href="#i-cloud"/></svg></span>
-      <div><strong id="teamName">Team</strong><p class="sheet-status">Team code <b id="teamCode">—</b></p></div>
+      <div><small id="teamOrganisation" class="team-organisation" hidden></small><strong id="teamName">Team</strong><p class="sheet-status">Team code <b id="teamCode">—</b></p></div>
     </div>
     <p id="syncStatus" class="hint" role="status"></p>
     <div class="sheet-actions">
@@ -501,19 +501,24 @@
     <p class="hint">Nothing is sent until you choose. Entries wait on this phone.</p>
     <label class="setting-row toggle-row"><span class="row-text"><strong>Send small photos</strong><small>A small copy of each attendance photo as proof (about 150 KB)</small></span><input id="sharePhotos" class="switch" type="checkbox"></label>
     <h3 class="sheet-subtitle">Manager</h3>
-    <label for="managerPin">Manager PIN</label>
+    <label for="managerId">Manager ID <small>Leave it empty if you started this team</small></label>
+    <input id="managerId" type="text" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="The team's owner gives it to you">
+    <label for="managerPin">Your PIN</label>
     <div class="pin-row"><input id="managerPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits"><button id="openTeamRegister" class="primary" type="button">Open register</button></div>
     <p id="managerStatus" class="hint" role="status"></p>
     <button id="leaveTeam" class="text-button danger-text" type="button">Leave this team</button>
   </div>
   <div id="teamNotJoined">
-    <p class="hint">Everyone's attendance photos go to one online register. Phones join with the team's code; only the manager's PIN opens the register.</p>
+    <p class="hint">Everyone's attendance photos go to one online register. Phones join with the team's code; only its managers can open the register, each with their own PIN.</p>
     <h3 class="sheet-subtitle">Join a team</h3>
     <div class="pin-row"><input id="joinCode" type="text" maxlength="12" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. ENDW-4821"><button id="joinTeam" class="primary" type="button">Join</button></div>
-    <h3 class="sheet-subtitle">Start a team (manager)</h3>
+    <h3 class="sheet-subtitle">Start a team</h3>
+    <p class="hint">You become its owner: only you can add or remove managers.</p>
+    <label for="newOrganisation">Organisation <small>Staff see it before they join</small></label>
+    <input id="newOrganisation" type="text" maxlength="80" placeholder="e.g. Sharma Infra">
     <label for="newTeamName">Team name</label>
-    <input id="newTeamName" type="text" maxlength="60" placeholder="e.g. Endowments, Nalgonda">
-    <label for="newTeamPin">Manager PIN <small>6 digits, keep it to yourself</small></label>
+    <input id="newTeamName" type="text" maxlength="60" placeholder="e.g. Main Office">
+    <label for="newTeamPin">Owner PIN <small>6 digits, keep it to yourself</small></label>
     <input id="newTeamPin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="6 digits">
     <button id="createTeam" type="button">Create team</button>
     <p id="teamStatus" class="hint" role="status"></p>
@@ -637,6 +642,9 @@
 
 <dialog id="teamRegisterSheet" aria-labelledby="teamRegisterTitle">
   <div class="sheet-head"><h2 id="teamRegisterTitle">Team register</h2><form method="dialog"><button class="sheet-done">Done</button></form></div>
+  <p id="registerWho" class="hint"></p>
+  <p id="registerPinHint" class="hint pin-hint" hidden></p>
+  <div class="button-pair register-tools"><button id="openManagers" type="button" hidden>Managers</button><button id="changeMyPin" type="button">Change my PIN</button></div>
   <div class="segmented four" role="group" aria-label="Period">
     <button type="button" data-period="1" aria-pressed="true">Today</button>
     <button type="button" data-period="7" aria-pressed="false">7 days</button>
@@ -649,6 +657,48 @@
   <p id="teamRegisterSummary" class="hint" role="status"></p>
   <div id="teamRegisterList" class="register-list"></div>
   <div class="sheet-actions"><button id="exportTeamRegister" class="primary" type="button">Export CSV</button></div>
+</dialog>
+
+<dialog id="managersSheet" aria-labelledby="managersTitle" autofocus>
+  <div class="sheet-head"><h2 id="managersTitle">Managers</h2><form method="dialog"><button class="sheet-done">Done</button></form></div>
+  <p id="managersStatus" class="hint" role="status"></p>
+  <form id="organisationForm">
+    <label for="organisationName">Organisation <small>Shown above the team name</small></label>
+    <div class="pin-row"><input id="organisationName" type="text" maxlength="80" placeholder="e.g. Sharma Infra"><button type="submit">Save</button></div>
+  </form>
+  <h3 class="sheet-subtitle">People who can open the register</h3>
+  <div id="managersList" class="managers-list"></div>
+  <h3 class="sheet-subtitle">Add a manager</h3>
+  <form id="addManagerForm">
+    <label for="addManagerName">Name</label>
+    <input id="addManagerName" type="text" maxlength="60" autocomplete="off">
+    <div class="field-pair">
+      <div><label for="addManagerId">Manager ID</label><input id="addManagerId" type="text" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. their employee ID"></div>
+      <div><label for="addManagerPin">Their first PIN</label><input id="addManagerPin" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits"></div>
+    </div>
+    <div class="sheet-actions stacked"><button class="primary" type="submit">Add manager</button></div>
+  </form>
+  <h3 class="sheet-subtitle">Record</h3>
+  <p class="hint">Who opened or exported the register, kept for a year.</p>
+  <div id="registerRecord" class="register-list"></div>
+</dialog>
+
+<dialog id="pinSheet" aria-labelledby="pinTitle">
+  <div class="sheet-head"><h2 id="pinTitle">Change my PIN</h2><form method="dialog"><button class="sheet-done">Cancel</button></form></div>
+  <form id="pinForm">
+    <div id="pinOwn">
+      <label for="pinNow">PIN you have now</label>
+      <input id="pinNow" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits">
+    </div>
+    <label for="pinNew">New PIN</label>
+    <input id="pinNew" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="6 digits">
+    <div id="pinAgainRow">
+      <label for="pinAgain">New PIN again</label>
+      <input id="pinAgain" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="6 digits">
+    </div>
+    <p id="pinSheetStatus" class="hint" role="status"></p>
+    <div class="sheet-actions stacked"><button class="primary" type="submit">Save the new PIN</button></div>
+  </form>
 </dialog>
 
 <dialog id="helpSheet" class="info-sheet" aria-labelledby="helpTitle" autofocus>
@@ -668,7 +718,7 @@
     <h3>Attendance</h3>
     <p>Add your employee ID (and your team's) in Settings &gt; Employee IDs, by typing them or importing a text, CSV or PDF list. Every photo then shows the ID with Log in or Log out. Tap the ID button at the top to roll to someone else's ID or switch between Log in and Log out. Settings &gt; Attendance register lists every entry and exports a CSV for Excel.</p>
     <h3>Shared register</h3>
-    <p>In Settings &gt; Shared register a manager starts a team (a name and a 6-digit PIN) and gets a team code. Everyone else enters that code on their phone. Attendance photos are then sent to the team's online register, with a small copy of the photo, and wait on the phone while it is offline. The manager opens the register with the PIN to see everyone's entries and export them.</p>
+    <p>In Settings &gt; Shared register the owner starts a team (your organisation, a team name and a 6-digit PIN) and gets a team code. Everyone else enters that code on their phone. Attendance photos are then sent to the team's online register, with a small copy of the photo, and wait on the phone while it is offline. The owner opens the register with that PIN to see everyone's entries and export them, and can add managers there: each one opens it with their own manager ID and PIN. The owner can give a manager a new PIN or remove them at any time, and sees who opened or exported the register.</p>
     <h3>Reports</h3>
     <p>The report button at the top turns a photo, or a before-and-after pair, into a PDF with your company logo and notes.</p>
   </div>
@@ -701,7 +751,8 @@
     <h3>Location</h3>
     <p>Your location is used, only while the app is open, to write the place, address and coordinates on your photos. To find the address and satellite map, the coordinates are sent to these services: Photon (komoot), Nominatim (OpenStreetMap), Esri satellite imagery, and your phone's own address lookup (Apple or Google). They receive only the coordinates, never your photos.</p>
     <h3>Attendance</h3>
-    <p>Employee IDs and the attendance register stay on your phone. Only if you join a team, each entry (ID, name, log in or out, time, place and a small copy of the photo) is also sent to that team's shared register, which only the manager PIN can open. Leave the team to stop.</p>
+    <p>Employee IDs and the attendance register stay on your phone. Only if you join a team, each entry (ID, name, log in or out, time, place and a small copy of the photo) is also sent to that team's shared register, which only the team's owner and managers can open, each with their own PIN. Leave the team to stop.</p>
+    <p>The names and IDs of a team's managers, and a record of who opened or exported the register and when, are stored with the team so that its owner can check them. The record is kept for a year.</p>
     <h3>Property links</h3>
     <p>Only if you make a property link, smaller copies of the photos you choose, the name you type, and the address and coordinates of the property are stored online. Anyone who has the link can see them. The link works for 90 days, and you can delete it in Settings, Property links; its photos are then removed. Photos with staff details are never offered for a link.</p>
     <h3>Ads</h3>

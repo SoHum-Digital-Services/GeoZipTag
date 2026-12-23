@@ -21,7 +21,7 @@ Everything to copy into Play Console. The app is published by **SoHum Digital Se
      can publish to everyone straight away.
    - **Personal**: faster to open, but Google requires a **closed test with at least 12 testers for
      14 days in a row** before the app can go to production.
-3. Developer name: **SoHum Digital Services**. Website: **https://geoziptag.sohum.cc**.
+3. Developer name: **SoHum Digital Services**. Website: **https://geoziptag.com** (the account was set up with the old address, `https://geoziptag.sohum.cc`, and may still show it: see `docs/DOMAINS_AND_EMAIL.md`, Store listings).
 4. Pay the one-time US$25 fee and finish identity verification (ID card, and for Organization the D-U-N-S
    details). Google also asks you to verify a contact phone and email, and to sign in to the Play Console
    app on an Android phone.
@@ -102,7 +102,7 @@ PHOTO ATTENDANCE
 
 SHARED TEAM REGISTER (optional)
 • Create a team and share its code; every phone that joins sends its log in and log out entries to one register
-• The manager opens the register with a PIN to see who logged in, when, where, with a small proof photo
+• The owner and each manager open the register with their own PIN to see who logged in, when, where, with a small proof photo
 
 CAMERA
 • Native camera with good low-light quality
@@ -168,6 +168,10 @@ Only the shared team register and property links send these to our server; every
 
 Property links (not live yet, see STATUS.md): before they go live, check these answers in Play Console, and redo the content
 rating questions, since people can now show photos to others through a page we host.
+
+Manager PINs (not live yet, see STATUS.md): when they go live, *Name* and *User IDs* also cover the name and manager ID of
+each manager, and *App activity, App interactions* is also **Collected** for *App functionality* and *Fraud prevention,
+security and compliance*: the record of who opened or exported a team register. Check these in Play Console before launch.
 
 **Ads (Google AdMob):** also declare, as **Collected and Shared**, purpose *Advertising or marketing*,
 *not optional*:
