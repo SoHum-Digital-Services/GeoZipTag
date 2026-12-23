@@ -10,7 +10,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
   const ctx = await b.newContext({ viewport: { width: 393, height: 760 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, permissions: ['camera', 'microphone', 'geolocation'], geolocation: { latitude: 17.385044, longitude: 78.486671, accuracy: 8 }, timezoneId: 'Asia/Kolkata' })
   const p = await ctx.newPage(), errors = []
   p.on('pageerror', e => errors.push(e.message)); p.on('dialog', d => d.accept())
-  const shot = (page, name) => page.screenshot({ path: `${shots}/${name}.png` })
+  const shot = (page, name) => page.screenshot({ path: `${shots}/${name}.jpg`, type: 'jpeg', quality: 45, scale: 'css' })
   let url
   try {
     await p.goto(APP); await sleep(3000)
@@ -32,7 +32,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 
     for (const [name, engine, options] of [['iphone', webkit, devices['iPhone 15 Pro']], ['computer', chromium, { viewport: { width: 1280, height: 850 } }]]) {
       const v = await engine.launch(), page = await (await v.newContext({ ...options, locale: 'en-IN', timezoneId: 'Asia/Kolkata' })).newPage(), bad = []
-      page.on('pageerror', e => bad.push(e.message)); page.on('console', m => { if (m.type() === 'error') bad.push(m.text().replace(/#\S+/g, '#…').slice(0, 200)) })
+      page.on('pageerror', e => bad.push(e.message)); page.on('console', m => { if (m.type() === 'error' && !/cloudflareinsights|stylesheet because its hash/.test(m.text())) bad.push(m.text().replace(/#\S+/g, '#…').slice(0, 200)) })
       let bytes = 0; page.on('response', async r => { if (r.url().includes('/object/sign/')) bytes += (await r.body().catch(() => [])).length })
       await page.goto(url)
       const loaded = await page.waitForFunction(() => { const all = [...document.querySelectorAll('#photos img')]; return all.length === 5 && all.every(i => i.complete && i.naturalWidth > 0) }, null, { timeout: 30000 }).then(() => true, () => false)
