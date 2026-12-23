@@ -41,7 +41,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
   await ctx.route('**/storage/v1/object/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
   let listRows = []
   await ctx.route('**/rest/v1/rpc/geoziptag_note_export', route => route.fulfill({ contentType: 'application/json', body: '{"noted":true}' }))
-  await ctx.route('**/rest/v1/rpc/geoziptag_open_register', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ team: 'Test', code: 'TEST-0001', rows: listRows }) }))
+  await ctx.route(/rpc\/geoziptag_list$/, route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ team: 'Test', code: 'TEST-0001', rows: listRows }) }))
   await p.goto('http://localhost:8783/index.html'); await sleep(8000)
   await p.click('#shutter'); await sleep(7000)
   let rows = calls.flatMap(c => c.p_rows)

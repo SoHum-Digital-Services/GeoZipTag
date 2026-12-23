@@ -20,7 +20,7 @@ const team = '00000000-0000-0000-0000-000000000001'
   const asked = [], images = []
   let mode = 'ok', expires = 600
   await ctx.route('**/rest/v1/rpc/geoziptag_note_export', route => route.fulfill({ contentType: 'application/json', body: '{"noted":true}' }))
-  await ctx.route('**/rest/v1/rpc/geoziptag_open_register', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ team: 'Test', code: 'TEST-0001', rows }) }))
+  await ctx.route(/rpc\/geoziptag_list$/, r => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ team: 'Test', code: 'TEST-0001', rows }) }))
   await ctx.route('**/functions/v1/geoziptag-photos', r => {
     const body = JSON.parse(r.request().postData()); asked.push(body)
     if (mode === 'down') return r.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"The photos could not be opened. Try again in a moment."}' })
