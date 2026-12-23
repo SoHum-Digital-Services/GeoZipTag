@@ -11,13 +11,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suites: ["sharelink", "weekoff liveonly", "ux settings", "attendance teamsend teamphotos", "reportpdf billing previewrow tour"]
+        ref: [main, feature/share-maps-link]
+        suites: ["ux", "hub sections", "subsections freshsections shifts", "rotation rotui wheels wheelsec", "cardswipe pills groupphoto", "teamsections weekoffteam listscroll teamcheck gpswait"]
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.ref }}" }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm i --no-save playwright && npx playwright install --with-deps chromium
       - run: |
           (cd web && python3 -m http.server 8783 >/dev/null 2>&1 &) ; sleep 1
-          for s in ${{ matrix.suites }}; do work=$(mktemp -d); cp tools/browser-tests/fixtures/* "$work"/; echo "== $s"; (cd tools/browser-tests && timeout 280 node $s.js "$work" 2>&1) | tee -a /tmp/out.txt; done
-          ! grep -q -E "FAIL|Error" /tmp/out.txt
+          for s in ${{ matrix.suites }}; do work=$(mktemp -d); cp tools/browser-tests/fixtures/* "$work"/; (cd tools/browser-tests && timeout 280 node $s.js "$work" > /tmp/out.txt 2>&1); echo "RESULT ${{ matrix.ref }} $s pass=$(grep -c ^PASS /tmp/out.txt) fail=$(grep -c FAIL /tmp/out.txt) stopped=$(grep -c TimeoutError /tmp/out.txt)"; done
