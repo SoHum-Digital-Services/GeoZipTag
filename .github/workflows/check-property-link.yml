@@ -1,0 +1,35 @@
+# Throwaway: checks for preview/property-and-maps. Not for main; publishes nothing.
+name: Check property link
+on:
+  push:
+    branches: ["check/property-link"]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm i --no-save playwright && npx playwright install --with-deps chromium webkit
+      - run: mkdir -p shots && node tools/browser-tests/scratch/propertylink-preview.js shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: shots, retention-days: 1 }
+  suites:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ["preview/property-and-maps", "main"]
+        suites: ["ux settings", "attendance teamsend teamphotos", "sharelink liveonly weekoff", "reportpdf billing previewrow", "tour groupphoto"]
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.ref }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm i --no-save playwright && npx playwright install --with-deps chromium
+      - run: |
+          (cd web && python3 -m http.server 8783 >/dev/null 2>&1 &) ; sleep 1
+          for s in ${{ matrix.suites }}; do [ -f tools/browser-tests/$s.js ] || continue; work=$(mktemp -d); cp tools/browser-tests/fixtures/* "$work"/; echo "== $s"; (cd tools/browser-tests && timeout 280 node $s.js "$work" 2>&1) || true; done
