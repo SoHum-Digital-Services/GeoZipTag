@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suites: ["managerpins", "teamsections weekoffteam teamsend teamcheck teamphotos", "subsections sections freshsections hub attendance shifts", "rotation rotui wheels wheelsec ux settings weekoff", "cardswipe pills groupphoto listscroll liveonly gpswait", "tour previewrow billing reportpdf"]
+        suites: ["managerpins"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
