@@ -4841,6 +4841,7 @@ $('openTeamRegister').addEventListener('click', async () => {
   $('teamEmployeeFilter').value = ''
   if (await loadTeamRegister()) {
     try { localStorage.setItem(managerIdKey, managerId) } catch {}   // the ID only, never the PIN
+    $('managerId').value = managerId
     $('managerStatus').textContent = ''
     $('attendanceHub').close()
     $('teamRegisterSheet').showModal()
