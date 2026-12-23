@@ -1,4 +1,4 @@
-# GeoZipTag status            updated 2026-12-16 (latest: test purchase data deleted; report form fields fixed; Android 1.33 Save as PDF built, not yet on Play; earlier that day: first real test purchase passed on the owner's phone; website feature screens swipe and one size; preview branch deleted; earlier: later: backend 0.2.0 deployed, migration 0003 applied, Play secrets set, Play check still 401; earlier: live backend, signing key, Play and AdMob state; web Pro screen merged and published; website and email open items; Play Console Production page read; Android 1.31 live on Play, upload key and AdMob IDs recorded, website, domains and email; rest as of 2026-12-06) by Desk · GeoZipTag
+# GeoZipTag status            updated 2026-12-23 (latest: Maps link with shared photos built on a branch, not live; earlier: test purchase data deleted; report form fields fixed; Android 1.33 Save as PDF built, not yet on Play; earlier that day: first real test purchase passed on the owner's phone; website feature screens swipe and one size; preview branch deleted; earlier: later: backend 0.2.0 deployed, migration 0003 applied, Play secrets set, Play check still 401; earlier: live backend, signing key, Play and AdMob state; web Pro screen merged and published; website and email open items; Play Console Production page read; Android 1.31 live on Play, upload key and AdMob IDs recorded, website, domains and email; rest as of 2026-12-06) by Desk · GeoZipTag
 
 Covers this repository (`SoHum-Digital-Services/GeoZipTag`, folder `GeoZipTag`; iOS and Android camera app, bundle `cc.sohum.geoziptag`). How this ledger works: `sohum-contracts` docs/OPERATING_MODEL.md. Facts below were read from the repository on 2026-11-28; nothing was run or deployed in this turn. "Not verified" means exactly that.
 
@@ -83,6 +83,18 @@ Asked by HQ for the owner; read from the code and the draft contract (`supabase/
 4. *Service account:* Google Cloud console, create or pick a project, enable the Google Play Android Developer API, IAM and Admin, Service accounts, create one and a JSON key (keep it private; it goes to the function secret, not to the repo or chat); then Play Console, Users and permissions, Invite new users, paste the service account's email and grant access to view financial data and manage orders and subscriptions for GeoZipTag.
 
 **Not verified:** Play's current service fee for this account, India GST and withholding handling, refund timing, exact Play Console menu names, anything on a phone.
+
+## Update, 2026-12-23: Maps link with shared photos (branch `feature/share-maps-link`, NOT merged, NOT live)
+
+Asked for by the owner on 2026-12-23 (spoken, in the Claude app). A photo or video shared from the app takes a Google Maps link to its place with it (`Location: https://www.google.com/maps/search/?api=1&query=lat,lon`).
+
+- **Browser on Android:** photo and link go together (`navigator.share` with files and text). Web change only.
+- **Android app:** needs new native code (`setShareText` in `MainActivity.java`, `EXTRA_TEXT` on the share), so version **1.34 / code 35**, not built as a signed bundle. Installed apps up to 1.33 share the photo as before and copy the link instead.
+- **iPhone, iPad, Mac (browser and iPhone app):** the photo goes alone and the link is copied, with the message "Maps link copied. Paste it with the photo." Reason: when a photo and text are shared together on an iPhone, WhatsApp is reported to drop the photo (WebKit bug 251500, still open). No change to the iPhone app's own code.
+- **No link** for Week Off, timestamp only, or a photo without valid coordinates. A Week Off photo no longer keeps a hidden GPS place with it on the phone.
+- The QR codes, the live map tap and the shared link now use one helper, `mapsLink`. Help text and `privacy.html` say that a link goes with shared photos.
+- **Checked:** new browser suite `tools/browser-tests/sharelink.js` (in `run.sh`) passes on GitHub with a stand-in share sheet; `assembleDebug` compiles. **Not checked:** any real phone, real WhatsApp, copying inside the installed Android app's web view.
+- **To launch (only on the owner's word):** merge to `main` (publishes the web app and the wireless update to everyone). Separately, build and upload the 1.34 bundle to Play for the one-step version in the Android app.
 
 ## Update, 2026-12-16 (supersedes the Pro-test plan and the "Play check" lines above where they differ)
 

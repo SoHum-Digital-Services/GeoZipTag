@@ -10,11 +10,11 @@ const name = 'GeoZipTag-2026-12-23T05-00-00-000Z'
 const jpeg = fs.readFileSync(dir + '/native.jpg').toString('base64')
 
 // host: undefined (browser), 'old' (app before 1.34) or 'new' (app with setShareText)
-async function open(b, { ua, host, canText = true, copy = true, template = 'satellite', refuse = false } = {}) {
+async function open(b, { ua, host, canText = true, copy = true, legacy = false, template = 'satellite', refuse = false } = {}) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, timezoneId: 'Asia/Kolkata', ...(ua ? { userAgent: ua } : {}) })
   await require('./mocks').prepare(ctx, dir)
   await ctx.route('**/native-photo/*.jpg', r => r.fulfill({ contentType: 'image/jpeg', body: fs.readFileSync(dir + '/native.jpg') }))
-  await ctx.addInitScript(({ host, canText, copy, template, refuse }) => {
+  await ctx.addInitScript(({ host, canText, copy, legacy, template, refuse }) => {
     localStorage.setItem('geostampPreferences', JSON.stringify({ template, reviewAfter: false }))
     localStorage.setItem('geoziptagEmployees', JSON.stringify({ me: 'E1', list: [{ id: 'E1', name: 'Ann' }] }))
     const pos = () => ({ coords: { latitude: 17.176139, longitude: 79.214361, accuracy: 8 }, timestamp: Date.now() })
@@ -23,6 +23,7 @@ async function open(b, { ua, host, canText = true, copy = true, template = 'sate
     Object.defineProperty(navigator, 'canShare', { value: d => !!d.files && (canText || !d.text) })
     Object.defineProperty(navigator, 'share', { value: async d => { if (refuse) throw new DOMException('no', 'NotAllowedError'); __shared.push({ keys: Object.keys(d).sort().join(), text: d.text, files: d.files?.map(f => f.name) }) } })
     Object.defineProperty(navigator, 'clipboard', { value: copy ? { writeText: async t => { __copied.push(t) } } : undefined })
+    document.execCommand = c => { if (legacy && c === 'copy') __copied.push(document.activeElement.value); return legacy }
     if (!host) return
     const log = (...a) => { __host.push(a) }
     window.AndroidHost = { hasLocationAccess: () => true, exportPhoto: (a, n) => log('photo', a, n), deletePhoto() {}, exportText() {}, cameraStop() {}, cameraFocus() {}, cameraLayout() {}, cameraSet() {},
@@ -30,7 +31,7 @@ async function open(b, { ua, host, canText = true, copy = true, template = 'sate
       cameraStart: (f) => setTimeout(() => window.onNativeCamera({ ok: true, facing: f, width: 3024, height: 4032, zoom: 1, zoomMin: 1, zoomMax: 10, cameras: 2 }), 30),
       cameraCapture: (id) => setTimeout(() => window.onNativePhoto(id, true), 30) }
     if (host === 'new') window.AndroidHost.setShareText = (n, t) => log('text', n, t)
-  }, { host, canText, copy, template, refuse })
+  }, { host, canText, copy, legacy, template, refuse })
   const p = await ctx.newPage(); p.errors = []; p.on('pageerror', e => p.errors.push(e.message))
   await p.goto('http://localhost:8783/index.html'); await sleep(1200)
   return p
@@ -87,6 +88,8 @@ const place = { lat: 17.176139, lon: 79.214361 }
   ok('app 1.34: the same for a video', r.host[0]?.join() === ['text', video.name, words].join() && r.host.at(-1).join() === 'videoEnd,share', JSON.stringify(r.host))
   r = await run({ host: 'old' }, photo)
   ok('older app: photo shared as before, link copied', r.host.length === 1 && r.host[0].join() === ['photo', 'share', photo.name].join() && r.copied[0] === words && /Maps link copied/.test(r.status), JSON.stringify(r))
+  r = await run({ host: 'old', copy: false, legacy: true }, photo)
+  ok('older app whose web view refuses the first way of copying: copied the older way', r.copied.length === 1 && r.copied[0] === words && /Maps link copied/.test(r.status), JSON.stringify(r))
   r = await run({ refuse: true }, photo)
   ok('sharing refused: the usual message', /Sharing is unavailable/.test(r.status), r.status)
 
