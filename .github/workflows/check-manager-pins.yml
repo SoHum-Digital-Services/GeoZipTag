@@ -18,12 +18,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suites: ["practice sharelink", "teamsections weekoffteam teamsend teamcheck teamphotos", "hub attendance tour settings previewrow", "groupphoto liveonly gpswait listscroll"]
+        ref: [main, feature/manager-pins]
+        suites: ["sections", "hub", "ux"]
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.ref }}" }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm i --no-save playwright && npx playwright install --with-deps chromium webkit
+      - run: npm i --no-save playwright && npx playwright install --with-deps chromium
       - name: Run
         env: { SUITES: "${{ matrix.suites }}", WEBKIT: "1" }
         run: |
