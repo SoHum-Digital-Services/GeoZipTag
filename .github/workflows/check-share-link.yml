@@ -1,0 +1,40 @@
+# Throwaway: checks for feature/share-maps-link. Not for main; publishes nothing.
+name: Check share link
+on:
+  push:
+    branches: ["check/share-maps-link"]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm i --no-save playwright && npx playwright install --with-deps chromium
+      - name: share link suite
+        run: |
+          work=$(mktemp -d); cp tools/browser-tests/fixtures/* "$work"/
+          (cd web && python3 -m http.server 8783 >/dev/null 2>&1 &) ; sleep 1
+          cd tools/browser-tests && node sharelink.js "$work" | tee /tmp/out.txt; ! grep -q -E '^FAIL' /tmp/out.txt && grep -q '^PASS no page errors' /tmp/out.txt; code=$?
+          pkill -f "http.server 8783"; exit $code
+      - name: all suites
+        if: always()
+        run: bash tools/browser-tests/run.sh
+  all-suites-on-main:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm i --no-save playwright && npx playwright install --with-deps chromium
+      - run: bash tools/browser-tests/run.sh || true
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: cd android && ./gradlew --no-daemon assembleDebug && ls -la app/build/outputs/apk/debug
