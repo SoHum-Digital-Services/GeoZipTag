@@ -1,11 +1,12 @@
-// Register photos for the team manager: checks the team code and manager PIN, then answers with short-lived signed
-// links for the photos asked for. The bucket is private, so these links are the only way to see a photo.
+// Register photos for the team's managers: checks who is asking, then answers with short-lived signed links for the
+// photos asked for. The bucket is private, so these links are the only way to see a photo.
 //
-//   POST { code, pin, photos: ["<team id>/<ref>.jpg", ...] }  ->  { expires_in, links: { "<path>": "<url>" } }
+//   POST { code, manager, pin, photos: ["<team id>/<ref>.jpg", ...] }  ->  { expires_in, links: { "<path>": "<url>" } }
+//   `manager` is the manager ID; without it the PIN is the team owner's (app versions from before manager PINs).
 //   On refusal: { error } with the same messages as the register (the app shows them as they are).
 //
-// The PIN is checked by the register's own function (geoziptag_list), so wrong PINs count towards its existing
-// limit (10 in 15 minutes) and there is one place that knows how a PIN is checked.
+// The PIN is checked by the database (geoziptag_register_check, migration 0006), the same way as when the register is
+// opened, so wrong PINs count towards the same limits. Apply 0006 before deploying this version.
 
 export interface Config {
   url?: string // the project's address
@@ -52,8 +53,13 @@ export function createHandler(config: Config): (req: Request) => Promise<Respons
     if (!config.url || !config.key) return answer(503, { error: 'The photo service is not set up.' })
 
     const body = await req.json().catch(() => null)
-    const { code, pin, photos } = body && typeof body === 'object' ? body : {} as Record<string, unknown>
-    if (typeof code !== 'string' || typeof pin !== 'string' || !Array.isArray(photos)) {
+    const { code, manager = '', pin, photos } = body && typeof body === 'object'
+      ? body
+      : {} as Record<string, unknown>
+    if (
+      typeof code !== 'string' || typeof (manager ?? '') !== 'string' || typeof pin !== 'string' ||
+      !Array.isArray(photos)
+    ) {
       return answer(400, { error: 'Send a team code, a manager PIN and the photos.' })
     }
     if (photos.length > MAX_PHOTOS) {
@@ -61,13 +67,18 @@ export function createHandler(config: Config): (req: Request) => Promise<Respons
     }
 
     try {
-      const register = await post('/rest/v1/rpc/geoziptag_list', { p_code: code, p_pin: pin, p_limit: 1 })
-      if (register?.error) return answer(403, { error: register.error })
-      const team = await post('/rest/v1/rpc/geoziptag_join', { p_code: code })
-      if (!register?.code || !team?.team) return answer(403, { error: 'Unknown team code' })
+      const address = req.headers.get('cf-connecting-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0]
+      const who = await post('/rest/v1/rpc/geoziptag_register_check', {
+        p_code: code,
+        p_manager: manager,
+        p_pin: pin,
+        p_address: address ?? null,
+      })
+      if (who?.error) return answer(403, { error: who.error })
+      if (!who?.team) throw new Error('geoziptag_register_check gave no team')
 
       // Only this team's own folder, whatever was asked for: "<team id>/<one file name>".
-      const own = new RegExp(`^${team.team}/[A-Za-z0-9_-]{1,64}\\.jpg$`)
+      const own = new RegExp(`^${who.team}/[A-Za-z0-9_-]{1,64}\\.jpg$`)
       const paths = [
         ...new Set(photos.filter((path): path is string => typeof path === 'string' && own.test(path))),
       ]

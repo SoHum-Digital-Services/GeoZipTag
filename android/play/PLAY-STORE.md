@@ -102,7 +102,7 @@ PHOTO ATTENDANCE
 
 SHARED TEAM REGISTER (optional)
 • Create a team and share its code; every phone that joins sends its log in and log out entries to one register
-• The manager opens the register with a PIN to see who logged in, when, where, with a small proof photo
+• The owner and each manager open the register with their own PIN to see who logged in, when, where, with a small proof photo
 
 CAMERA
 • Native camera with good low-light quality
@@ -165,6 +165,10 @@ Only the shared team register sends these to our server; everything else stays o
 | Personal info | Name | Employee name in the team register |
 | Personal info | User IDs | Employee ID in the team register |
 | Photos and videos | Photos | Small proof photo in the team register |
+
+Manager PINs (not live yet, see STATUS.md): when they go live, *Name* and *User IDs* also cover the name and manager ID of
+each manager, and *App activity, App interactions* is also **Collected** for *App functionality* and *Fraud prevention,
+security and compliance*: the record of who opened or exported a team register. Check these in Play Console before launch.
 
 **Ads (Google AdMob):** also declare, as **Collected and Shared**, purpose *Advertising or marketing*,
 *not optional*:

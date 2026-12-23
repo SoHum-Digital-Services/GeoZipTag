@@ -1133,6 +1133,22 @@ body.video-mode .shutter::before { background: #ff3b30; }
 .register-row.team-row { grid-template-columns: 1fr auto; }
 .register-row.team-row.with-photo { grid-template-columns: 52px 1fr auto; }
 .register-row.team-row small { white-space: normal; }
+.team-organisation { display: block; color: var(--text-2); font-size: .85rem; font-weight: 600; overflow-wrap: anywhere; }
+.team-organisation[hidden] { display: none; }
+.register-tools { margin: .2rem 0 .8rem; }
+.register-tools button { min-height: 40px; }
+.register-tools button:only-child, .register-tools [hidden] + button { grid-column: 1 / -1; }
+.pin-hint { padding: .6rem .8rem; border-radius: var(--radius-s); background: var(--surface-2); color: var(--text); }
+.managers-list { display: grid; gap: .5rem; }
+.manager-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: .2rem .4rem; padding: .65rem .85rem; border-radius: var(--radius-m); background: var(--surface-2); }
+.manager-row > div { min-width: 0; }
+.manager-row strong, .manager-row small { display: block; overflow-wrap: anywhere; }
+.manager-row small { color: var(--text-3); font-size: .8rem; }
+.manager-row button { min-height: 40px; padding: .3rem .7rem; font-size: .82rem; }
+.manager-row button.remove { background: transparent; color: #ff7b72; }
+.record-row { display: grid; gap: .1rem; padding: .55rem .85rem; border-top: 1px solid var(--line); font-size: .85rem; overflow-wrap: anywhere; }
+.record-row:first-child { border-top: 0; }
+.record-row small { color: var(--text-3); }
 
 /* Attendance: tap the LOG IN / LOG OUT tile on the live card to choose (an invisible button sits over the tile). */
 .log-tap { position: fixed; z-index: 4; padding: 0; background: transparent; border-radius: 10px; -webkit-tap-highlight-color: transparent; }
