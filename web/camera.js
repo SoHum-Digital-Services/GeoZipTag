@@ -7235,7 +7235,7 @@ function practiceServer() {
     card.hidden = true
     $('changeMyPin').hidden = false
     $('newOrganisation').value = 'Demo Temple'; $('newTeamName').value = 'Main Office'
-    $('managerId').value = $('managerPin').value = $('newTeamPin').value = $('teamStatus').textContent = ''
+    $('managerId').value = $('managerPin').value = $('newTeamPin').value = $('teamStatus').textContent = $('managerStatus').textContent = ''
     const bar = el('div', 'practice-bar'), end = el('button', '', 'End practice')
     end.type = 'button'
     end.addEventListener('click', () => window.geoziptagDemo.end())
