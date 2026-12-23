@@ -21,7 +21,7 @@ Everything to copy into Play Console. The app is published by **SoHum Digital Se
      can publish to everyone straight away.
    - **Personal**: faster to open, but Google requires a **closed test with at least 12 testers for
      14 days in a row** before the app can go to production.
-3. Developer name: **SoHum Digital Services**. Website: **https://geoziptag.sohum.cc**.
+3. Developer name: **SoHum Digital Services**. Website: **https://geoziptag.com** (the account was set up with the old address, `https://geoziptag.sohum.cc`, and may still show it: see `docs/DOMAINS_AND_EMAIL.md`, Store listings).
 4. Pay the one-time US$25 fee and finish identity verification (ID card, and for Organization the D-U-N-S
    details). Google also asks you to verify a contact phone and email, and to sign in to the Play Console
    app on an Android phone.

@@ -1,14 +1,14 @@
 # Domains, website, web app and email
 
-Set up and checked on 2026-12-12 and 2026-12-13. This is the record of what exists and how to change it. It
-holds no secrets, account IDs or mailbox addresses (the shared inbox is called "the shared inbox" below).
+Set up and checked on 2026-12-12 and 2026-12-13; the website and web app addresses were checked again on
+2026-12-23. This is the record of what exists and how to change it. It holds no secrets, account IDs or mailbox addresses (the shared inbox is called "the shared inbox" below).
 
 ## At a glance
 
 | Address | What it is | Served by |
 |---|---|---|
 | `https://geoziptag.com` and `https://www.geoziptag.com` | Marketing website (`site/`) | Cloudflare Pages project `geoziptag-website` |
-| `https://geoziptag.sohum.cc` | Same website, old address (still works) | same Pages project |
+| `https://geoziptag.sohum.cc` | Same website, **old address** (still works, does not forward; do not use it in new links) | same Pages project |
 | `https://app.geoziptag.com` | Browser app (`web/`) | Cloudflare Worker `geoziptag-app`, which fetches the GitHub Pages build |
 | `https://sohum-digital-services.github.io/GeoZipTag/` | Browser app, wireless-update channel (`ota/`), `privacy.html` | GitHub Pages (`gh-pages` branch, built by `.github/workflows/pages.yml`) |
 | `support@`, `privacy@`, `hello@geoziptag.com` | Email | Cloudflare Email Routing to the shared inbox |
@@ -91,7 +91,8 @@ request count nears half the daily limit.
 
 - Google Play, GeoZiptag app listing (owner-set 2026-12-13): support email `support@geoziptag.com`, website
   `https://geoziptag.com`. The **developer account** contact (public developer email `info@sohum.cc`, website
-  `https://geoziptag.sohum.cc/`) is a separate setting and is unchanged.
+  `https://geoziptag.sohum.cc/`, the old address) is a separate setting that only the owner can change in Play Console. It was
+  unchanged on 2026-12-13 and has not been read since.
 - The listing and store documents are `android/play/PLAY-STORE.md` and `ios/appstore/APP-STORE.md`.
   The Play privacy policy URL is still `https://sohum-digital-services.github.io/GeoZipTag/privacy.html`.
 - App Store Connect has not been changed from this record; update it from `ios/appstore/APP-STORE.md` when the listing is made.
