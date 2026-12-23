@@ -1444,9 +1444,7 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
 
   if (codeSize) {
     const qr = qrcode(0, 'M')
-    const link = new URL('https://www.google.com/maps/search/')
-    link.search = new URLSearchParams({ api: '1', query: `${snapshot.lat.toFixed(6)},${snapshot.lon.toFixed(6)}` })
-    qr.addData(link.toString())
+    qr.addData(mapsLink(snapshot))
     qr.make()
     const modules = qr.getModuleCount()
     const step = codeSize / (modules + 8)
@@ -1960,7 +1958,7 @@ const photoStore = (() => {
   return {
     put: (entry) => demoOn ? undefined : run('readwrite', store => store.put({
       name: entry.name, date: entry.date.getTime(), jpeg: entry.jpeg, kind: entry.kind || 'photo', thumbBlob: entry.thumbBlob,
-      snapshot: entry.snapshot ? { ...entry.snapshot } : undefined, address: entry.address, note: entry.note, saved: entry.saved
+      snapshot: entry.snapshot ? { ...entry.snapshot } : undefined, address: entry.address, note: entry.note, saved: entry.saved, style: entry.style
     })).catch(() => {}),
     remove: (name) => demoOn ? undefined : run('readwrite', store => store.delete(name)).catch(() => {}),
     all: () => run('readonly', store => store.getAll()).catch(() => []),
@@ -1989,7 +1987,7 @@ async function restorePhotos() {
     if (known.has(record.name)) continue
     const entry = {
       jpeg: record.jpeg, date: new Date(record.date), snapshot: record.snapshot, address: record.address, note: record.note,
-      name: record.name, kind: record.kind, saved: !!record.saved, url: URL.createObjectURL(record.jpeg),
+      name: record.name, kind: record.kind, style: record.style, saved: !!record.saved, url: URL.createObjectURL(record.jpeg),
       thumbBlob: record.thumbBlob, shareFile: new File([record.jpeg], record.name, { type: record.jpeg.type || 'image/jpeg' })
     }
     try { entry.thumb = record.thumbBlob ? URL.createObjectURL(record.thumbBlob) : await thumbnailFor(record.jpeg) } catch {}
@@ -2108,6 +2106,7 @@ function showReview() {
   }
   $('share').hidden = !canShare
   updateSharePreference()
+  $('propertyLink').hidden = demoOn || !propertyPhotos().includes(lastPhoto)
   $('share').onclick = () => sharePhoto(lastPhoto)
   $('review').hidden = false
   updateSendTeamRow(); if (!$('sendBar').hidden) showSendBar()
@@ -2783,6 +2782,7 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     mark('fonts')
     const attendance = live || phoneMode || withAttendance ? currentAttendance() : undefined
     const edges = drawStamp(canvas, { snapshot, date, picked, address, map, attendance })
+    const stamped = noGps() ? undefined : snapshot   // a Week Off stamp shows no place, so sharing must not send one either
     mark('stamp')
     let jpeg
     if (phoneShot) {
@@ -2813,7 +2813,7 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     fromPicker = picked
     lastPhoneMode = phoneMode
     const entry = {
-      jpeg, date, snapshot, address, note: stampNote, name, shareFile, saved: false,
+      jpeg, date, snapshot: stamped, address, note: stampNote, name, shareFile, saved: false, style: attendance ? 'attendance' : preferences.template,
       url: URL.createObjectURL(jpeg), originalUrl: original ? URL.createObjectURL(original) : undefined
     }
     rememberPhoto(entry)
@@ -5246,18 +5246,61 @@ function cropToShape(width, height) {
   return { x: Math.round((width - cropWidth) / 2), y: Math.round((height - cropHeight) / 2), width: cropWidth, height: cropHeight }
 }
 
+// ---- Sharing a photo or video with its place (start) ----
+// The Google Maps address of a place: used by the QR codes, the map on the live stamp, and shared photos.
+function mapsLink({ lat, lon }) {
+  const link = new URL('https://www.google.com/maps/search/')
+  link.search = new URLSearchParams({ api: '1', query: `${lat.toFixed(6)},${lon.toFixed(6)}` })
+  return link.toString()
+}
+// The words that go with a shared photo or video. Nothing when it has no place (Week Off, "Timestamp only", no GPS).
+function shareTextFor(entry) {
+  const { lat, lon } = entry.snapshot || {}
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return undefined
+  return `Location: ${mapsLink({ lat, lon })}`
+}
+// iPhone, iPad and Mac: when a photo is shared together with words, WhatsApp there can drop the photo and send only the
+// words (WebKit bug 251500), so the photo goes alone and the link is copied for pasting as the caption.
+const appleShare = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
+// How the link travels: 'app' (the Android app adds it, 1.34 and later), 'web' (the browser adds it) or 'copy'.
+function shareTextRoute(entry, text) {
+  if (hostSaves) return typeof android.setShareText === 'function' ? 'app' : 'copy'
+  if (appleShare) return 'copy'
+  try { return navigator.canShare?.({ files: [entry.shareFile], text }) ? 'web' : 'copy' } catch { return 'copy' }
+}
+async function copyWords(text) {
+  try { await navigator.clipboard.writeText(text); return } catch {}
+  // Some Android web views refuse the call above; the older way still works there.
+  const field = document.createElement('textarea')
+  field.value = text
+  field.readOnly = true   // no keyboard
+  field.style.cssText = 'position:fixed;top:0;opacity:0'
+  document.body.append(field)
+  field.select()
+  const copied = document.execCommand('copy')
+  field.remove()
+  if (!copied) throw new Error('not copied')
+}
 async function sharePhoto(entry, automatic = false) {
   if (!entry) return
+  const text = shareTextFor(entry)
+  const route = text && shareTextRoute(entry, text)
+  // Started before sharing, while the tap still counts as permission to copy.
+  if (route === 'copy') {
+    copyWords(text).then(() => message('Maps link copied. Paste it with the photo.', 8000), () => {})
+  }
   try {
+    if (route === 'app') android.setShareText(entry.name, text)
     if (hostSaves && entry.kind === 'video') await sendVideo(entry.name, entry.jpeg, 'share')
     else if (hostSaves) await exportToAndroid('share', entry.name, entry.jpeg)
-    else await navigator.share({ files: [entry.shareFile] })
+    else await navigator.share(route === 'web' ? { files: [entry.shareFile], text } : { files: [entry.shareFile] })
   } catch (error) {
     // Right after the shutter a browser may refuse to open sharing; the photo view's Share still works.
     if (automatic) message('Photo saved. Open it from the thumbnail to share.', 3500)
     else if (error.name !== 'AbortError') message('Sharing is unavailable. Use Save photo instead.')
   }
 }
+// ---- Sharing a photo or video with its place (end) ----
 
 // How fast this phone makes JPEGs: milliseconds per megapixel, the median of the last few photos (one slow moment is ignored).
 // Some phones need about a second per megapixel, which makes a 12 MP photo take 13 s. The next photos are then fitted to
@@ -6044,11 +6087,9 @@ function readPhotoBlob(blob) {
   })
 }
 
-function mapsQrDataUrl({ lat, lon }) {
+function mapsQrDataUrl(snapshot) {
   const qr = qrcode(0, 'M')
-  const link = new URL('https://www.google.com/maps/search/')
-  link.search = new URLSearchParams({ api: '1', query: `${lat.toFixed(6)},${lon.toFixed(6)}` })
-  qr.addData(link.toString())
+  qr.addData(mapsLink(snapshot))
   qr.make()
   return qr.createDataURL(4, 0)
 }
@@ -6727,9 +6768,7 @@ cardGesture($('idTap'), { tap: () => { closeLogChoice(); $('employeeButton').cli
 cardGesture($('mapTap'), { tap: () => {
   const snapshot = manualFix || currentFix()
   if (!snapshot) return
-  const link = new URL('https://www.google.com/maps/search/')
-  link.search = new URLSearchParams({ api: '1', query: `${snapshot.lat.toFixed(6)},${snapshot.lon.toFixed(6)}` })
-  window.open(link.toString(), '_blank', 'noopener')   // the app opens it in the phone's Maps / browser
+  window.open(mapsLink(snapshot), '_blank', 'noopener')   // the app opens it in the phone's Maps / browser
 } })
 cardGesture($('noteTap'), { tap: () => { $('locationTools').showModal(); setTimeout(() => $('stampNote').focus(), 50) } })
 for (const button of $('logChoice').querySelectorAll('[data-choose]')) {
@@ -6784,6 +6823,221 @@ window.addEventListener('resize', layoutFrame)
 phoneLayout.addEventListener?.('change', layoutFrame)
 layoutFrame()
 stampFonts.then(renderLiveStamp)
+
+// ---- Property links: all the photos of one property open from one link ----
+// The user picks some of the last photos; smaller copies go to a private online store (never the attendance register's) and
+// open from one link, on the page web/p/. Nothing is sent before the "Put ... online" button. The link holds a secret that
+// cannot be guessed; the key that can delete it stays on this phone. Server side: supabase/functions/geoziptag-property.
+const propertyService = `${teamServer.url}/functions/v1/geoziptag-property`
+const propertyLinksKey = 'geoziptagPropertyLinks', propertyPhoneKey = 'geoziptagPropertyPhone'
+const PROPERTY_PHOTO_SIZE = 1600, PROPERTY_PHOTO_BYTES = 1500000, PROPERTY_NEAR = 100   // pixels on the long side, bytes, metres
+const propertyPreview = (() => {
+  try { if (JSON.parse(android.updateInfo()).channel === 'preview') return true } catch {}
+  return location.pathname.includes('/preview/')
+})()
+const propertyUrl = (link) => `https://app.geoziptag.com/${propertyPreview ? 'preview/' : ''}p/#${link}`
+let propertyLinks = loadJson(propertyLinksKey, [])
+propertyLinks = (Array.isArray(propertyLinks) ? propertyLinks : []).filter(item => item?.link && item.key && Date.parse(item.until) > Date.now())
+let propertyChosen = new Set(), propertySending = false
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+// Photos that show staff details (Attendance, Week Off, Group) are never offered. Photos kept by an older version have no
+// style noted, so the attendance register is asked whether the photo belongs to an entry.
+function propertyPhotos() {
+  const staff = new Set(register.map(row => row.file))
+  return photoHistory.filter(entry => entry.kind !== 'video' && !staff.has(entry.name) &&
+    (!entry.style || entry.style === 'satellite' || entry.style === 'qr'))
+}
+function savePropertyLinks() {
+  if (demoOn) return
+  try { localStorage.setItem(propertyLinksKey, JSON.stringify(propertyLinks)) } catch {}
+}
+async function propertyCall(body, headers = {}) {
+  let response
+  try {
+    response = await fetch(propertyService, {
+      method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', ...headers },
+      body: body instanceof Blob ? body : JSON.stringify(body)
+    })
+  } catch {
+    throw Object.assign(new Error('No internet connection. Check it and try again.'), { again: true })
+  }
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !data) throw Object.assign(new Error(data?.error || 'The photo service did not answer. Try again in a moment.'), { again: response.status >= 500 })
+  return data
+}
+async function propertyCopy(entry) {
+  const bitmap = await createImageBitmap(entry.jpeg)
+  const scale = Math.min(1, PROPERTY_PHOTO_SIZE / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const context = canvas.getContext('2d')
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close?.()
+  let blob
+  for (const quality of [0.8, 0.65, 0.45]) {
+    blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+    if (blob && blob.size <= PROPERTY_PHOTO_BYTES) break
+  }
+  const { width, height } = canvas
+  canvas.width = canvas.height = 0
+  if (!blob) throw new Error('A photo could not be prepared. Close other apps and try again.')
+  return { blob, width, height }
+}
+
+function drawPropertyPhotos() {
+  const photos = propertyPhotos()
+  $('propertyGrid').replaceChildren(...photos.map((entry, index) => {
+    const tile = el('button', 'property-tile'), image = el('img')
+    tile.type = 'button'
+    tile.setAttribute('aria-pressed', String(propertyChosen.has(entry)))
+    tile.setAttribute('aria-label', `Photo ${index + 1}, ${entry.date.toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`)
+    image.src = entry.thumb || entry.url
+    image.alt = ''
+    tile.append(image)
+    tile.addEventListener('click', () => {
+      if (propertySending) return
+      if (!propertyChosen.delete(entry)) propertyChosen.add(entry)
+      tile.setAttribute('aria-pressed', String(propertyChosen.has(entry)))
+      updatePropertyForm()
+    })
+    return tile
+  }))
+  $('propertyNone').hidden = photos.length > 0
+  updatePropertyForm()
+}
+function updatePropertyForm() {
+  const chosen = [...propertyChosen], located = chosen.filter(entry => entry.snapshot)
+  const spread = located.length ? Math.max(...located.map(entry => metresBetween(entry.snapshot, located[0].snapshot))) : 0
+  $('propertySend').disabled = propertySending || !chosen.length
+  if (!propertySending) $('propertySend').textContent = chosen.length ? `Put ${plural(chosen.length, 'photo')} online and make the link` : 'Choose the photos'
+  $('propertySpread').hidden = spread <= PROPERTY_NEAR
+  $('propertySpread').textContent = `Some of these photos were taken ${spread >= 1000 ? `${(spread / 1000).toFixed(1)} km` : `${Math.round(spread)} m`} apart. Check that they are all of the same property.`
+}
+
+function openPropertySheet(entry) {
+  propertyLinks = propertyLinks.filter(item => Date.parse(item.until) > Date.now())
+  if (!propertySending) {
+    // The photo being viewed, and the others the app knows were taken at the same place.
+    const photos = propertyPhotos(), start = photos.includes(entry) ? entry : undefined
+    propertyChosen = new Set(photos.filter(other => other === start ||
+      (start?.snapshot && other.snapshot && other.style && metresBetween(other.snapshot, start.snapshot) <= PROPERTY_NEAR)))
+    $('propertyTitle').value = ''
+    $('propertyStatus').textContent = ''
+    showPropertyForm(!!start || !propertyLinks.length)
+  }
+  drawPropertyLinks()
+  document.querySelector('dialog[open]')?.close()
+  $('propertySheet').showModal()
+}
+function showPropertyForm(show) {
+  $('propertyForm').hidden = !show
+  $('propertyNew').hidden = show
+  if (show) drawPropertyPhotos()
+}
+
+async function makePropertyLink() {
+  const chosen = propertyPhotos().filter(entry => propertyChosen.has(entry))
+  if (propertySending || demoOn || !chosen.length) return
+  const say = (text) => { $('propertyStatus').textContent = text }
+  let made
+  const auth = () => ({ 'x-link': made.link, 'x-key': made.key })
+  propertySending = true
+  $('propertyTitle').disabled = $('propertySend').disabled = true
+  $('propertySend').textContent = 'Making the link…'
+  try {
+    let phone = storageGet(propertyPhoneKey)
+    if (!phone) storageSet(propertyPhoneKey, phone = newUuid())   // a random number, only so one phone cannot make endless links
+    const at = chosen.find(entry => entry.snapshot), title = $('propertyTitle').value.trim()
+    made = await propertyCall({
+      action: 'create', phone, title,
+      place: at ? fullAddress(at.address) || placeHeading(at.snapshot, at.address) : '', lat: at?.snapshot.lat, lon: at?.snapshot.lon
+    })
+    for (const [index, entry] of chosen.entries()) {
+      say(`Sending photo ${index + 1} of ${chosen.length}…`)
+      const { blob, width, height } = await propertyCopy(entry)
+      const headers = { ...auth(), 'Content-Type': 'image/jpeg', 'x-photo': [index, width, height, entry.date.getTime()].join() }
+      for (let attempt = 1; ; attempt++) {
+        try { await propertyCall(blob, headers); break } catch (error) {
+          if (!error.again || attempt === 3) throw error
+          await new Promise(resolve => setTimeout(resolve, 1500 * attempt))
+        }
+      }
+    }
+    const { expires_at: until } = await propertyCall({ action: 'publish', link: made.link, key: made.key, photos: chosen.length })
+    propertyLinks.unshift({ link: made.link, key: made.key, title, photos: chosen.length, until })
+    savePropertyLinks()
+    propertySending = false
+    showPropertyForm(false)
+    drawPropertyLinks()
+    $('propertyDone').textContent = 'Your link is ready. Send it to anyone who should see this property.'
+    $('propertySheet').scrollTop = 0
+    if (!$('propertySheet').open) message('Your property link is ready: Settings, Property links.', 6000)
+  } catch (error) {
+    // Nothing opens half finished: what was sent is removed (or, with no connection, cleared by the server within a day or so).
+    if (made) propertyCall({ action: 'delete', link: made.link, key: made.key }).catch(() => {})
+    say(`${error.message} No link was made.`)
+    if (!$('propertySheet').open) message('The property link could not be made. Open Property links in Settings to try again.', 6000)
+  } finally {
+    propertySending = false
+    $('propertyTitle').disabled = false
+    updatePropertyForm()
+  }
+}
+
+async function copyPropertyLink(url, button) {
+  let copied = false
+  try { await navigator.clipboard.writeText(url); copied = true } catch {}
+  button.textContent = copied ? 'Copied' : 'Press and hold the link to copy'
+  setTimeout(() => { button.textContent = 'Copy' }, 2500)
+}
+function drawPropertyLinks() {
+  $('propertyDone').textContent = ''
+  $('propertyListHead').hidden = !propertyLinks.length
+  $('propertySummary').textContent = propertyLinks.length ? plural(propertyLinks.length, 'link') : "One link for all of a property's photos"
+  $('propertyList').replaceChildren(...propertyLinks.map(item => {
+    const url = propertyUrl(item.link), text = `${item.title || 'Property photos'}\n${url}`
+    const card = el('div', 'property-card'), actions = el('div', 'property-actions'), open = el('a', 'property-url', url)
+    open.href = url
+    const whatsapp = el('a', 'primary', 'WhatsApp')
+    whatsapp.href = `https://wa.me/?text=${encodeURIComponent(text)}`
+    for (const anchor of [open, whatsapp]) { anchor.target = '_blank'; anchor.rel = 'noopener' }
+    const button = (label, action, className = '') => {
+      const node = el('button', className, label)
+      node.type = 'button'
+      node.addEventListener('click', () => action(node))
+      return node
+    }
+    actions.append(whatsapp, button('Copy', node => copyPropertyLink(url, node)))
+    if (navigator.share) actions.append(button('Share', () => navigator.share({ title: item.title || 'Property photos', text: item.title || 'Property photos', url }).catch(() => {})))
+    actions.append(button('Delete', node => deletePropertyLink(item, node), 'property-delete'))
+    card.append(el('strong', '', item.title || 'Property photos'),
+      el('small', '', `${plural(item.photos, 'photo')} · works until ${new Date(item.until).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}`), open, actions)
+    return card
+  }))
+}
+async function deletePropertyLink(item, button) {
+  if (!confirm(`Delete this link${item.title ? ` (${item.title})` : ''}? It stops working for everyone, and its photos are removed from the internet. Your own photos stay on this phone.`)) return
+  button.disabled = true
+  try {
+    await propertyCall({ action: 'delete', link: item.link, key: item.key })
+    propertyLinks = propertyLinks.filter(other => other !== item)
+    savePropertyLinks()
+    drawPropertyLinks()
+    $('propertyDone').textContent = 'The link is deleted.'
+    if (!propertyLinks.length) showPropertyForm(true)
+  } catch (error) {
+    button.disabled = false
+    $('propertyDone').textContent = `${error.message} The link still works.`
+  }
+}
+$('propertyLink').addEventListener('click', () => openPropertySheet(lastPhoto))
+$('propertyRow').addEventListener('click', () => openPropertySheet())
+$('propertyNew').addEventListener('click', () => { propertyChosen = new Set(); $('propertyDone').textContent = ''; showPropertyForm(true) })
+$('propertyForm').addEventListener('submit', event => { event.preventDefault(); makePropertyLink() })
+drawPropertyLinks()
 
 // ---- App updates (Android and iOS apps): the app downloads signed web updates in the background ----
 if (typeof android !== 'undefined' && android && typeof android.updateInfo === 'function') {
@@ -6845,3 +7099,148 @@ if (typeof android !== 'undefined' && android && typeof android.updateInfo === '
 }
 // The page started properly: an update being served is good (otherwise it is rolled back).
 try { android?.otaConfirm?.() } catch {}
+
+// ---- PREVIEW BRANCH ONLY, never for main: manager PINs with a practice team ----
+// The server side of manager PINs is not live yet. So a practice team answers inside this page: made-up people, nothing saved
+// or sent, and the phone's own data comes back when it ends (the tour's way of doing that, see geoziptagDemo). Outside the
+// practice, a real team goes on with the calls the live app uses, with one shared PIN and no organisation name.
+const liveTeamCall = teamCall, liveSignPhotos = signPhotos, liveShowUser = showRegisterUser
+let practice
+teamCall = async (name, body) => {
+  if (practice) {
+    await new Promise(r => setTimeout(r, 250))
+    const answer = practice(name.replace('geoziptag_', ''), body)
+    if (answer?.error) throw Object.assign(new Error(answer.error), { refused: true })
+    return answer
+  }
+  const { p_manager, p_organisation, ...rest } = body
+  if (name === 'geoziptag_find_team') return liveTeamCall('geoziptag_join', body)
+  if (name === 'geoziptag_start_team') return liveTeamCall('geoziptag_create_team', rest)
+  if (name === 'geoziptag_note_export') return { noted: true }
+  if (name === 'geoziptag_open_register') {
+    if (p_manager) throw new Error('Manager IDs work only in the practice team for now. Leave the ID empty for your real team.')
+    return { ...await liveTeamCall('geoziptag_list', rest), owner: true }
+  }
+  if (/^geoziptag_(owner|change_pin)$/.test(name)) throw new Error('This works only in the practice team for now.')
+  return liveTeamCall(name, body)
+}
+showRegisterUser = (result) => {
+  liveShowUser(result)
+  if (!practice) $('openManagers').hidden = $('changeMyPin').hidden = true
+}
+signPhotos = () => {
+  if (!practice) return liveSignPhotos()
+  photoLinks = new Map(teamRows.filter(row => row.photo).map(row => [row.photo, row.photo])); photoLinksUntil = Infinity
+  showPhotos()
+}
+
+// The same rules as supabase/migrations/0006_geoziptag_manager_pins.sql, for one team at a time in this page's memory.
+function practiceServer() {
+  const teams = [], digits = /^\d{6}$/, clean = (text) => String(text || '').trim()
+  const two = (n) => String(n).padStart(2, '0'), today = new Date()
+  const row = (id, name, action, h, m, status, photo) => {
+    const at = new Date(today); at.setHours(h, m, 0, 0)
+    return { id, name: `Demo · ${name}`, action, time: at.toISOString(), date: `${two(at.getDate())}/${two(at.getMonth() + 1)}/${at.getFullYear()}`, clock: `${two(h)}:${two(m)}:00`, place: 'Demo Office', status, device: 'Android', photo: photo && new URL('assets/stamp-example.jpg', document.baseURI).href }
+  }
+  const rows = [row('DEMO003', 'Meena Iyer', 'weekoff', 9, 40, 'WEEK OFF'), row('DEMO002', 'Ravi Kumar', 'in', 9, 24, 'LATE 24 MIN', true), row('DEMO001', 'Anita Rao', 'in', 8, 57, 'ON TIME', true)]
+  const find = (code) => teams.find(item => item.code === clean(code).toUpperCase())
+  const about = (item) => ({ code: item.code, name: item.name, team: item.team, organisation: item.organisation })
+  const note = (item, who, action, extra) => {
+    if (action === 'open' && item.record.some(line => line.action === 'open' && line.by === who && Date.now() - new Date(line.at) < 600000)) return
+    item.record.unshift({ at: new Date().toISOString(), action, by: who, who: who === item.owner ? 'Owner' : who.name, id: who.id, ...extra })
+  }
+  const signIn = (code, id, pin) => {
+    const item = find(code), wanted = clean(id).toUpperCase()
+    if (!item) return { error: 'Unknown team code' }
+    const who = wanted ? item.managers.find(manager => manager.id === wanted) : item.owner
+    if (who?.failed >= 10 && Date.now() - who.since < 900000) return { error: 'Too many wrong PINs. Try again in 15 minutes.' }
+    if (who?.pin !== pin) {
+      if (who) { if (!(Date.now() - who.since < 900000)) { who.failed = 0; who.since = Date.now() } who.failed++ }
+      return { error: wanted ? 'Wrong manager ID or PIN' : 'Wrong PIN. If the owner gave you a manager ID, type it too.' }
+    }
+    who.failed = 0
+    return { item, who }
+  }
+  const page = (item) => ({
+    organisation: item.organisation,
+    managers: item.managers.map(manager => ({ id: manager.id, name: manager.name, locked: manager.failed >= 10 && Date.now() - manager.since < 900000,
+      opened: item.record.find(line => line.action === 'open' && line.by === manager)?.at })).sort((a, b) => a.name.localeCompare(b.name)),
+    record: item.record.map(({ by, ...line }) => line)
+  })
+  const calls = {
+    find_team: ({ p_code }) => { const item = find(p_code); return item ? about(item) : null },
+    start_team: ({ p_organisation, p_name, p_pin }) => {
+      const code = `${(p_name.toUpperCase().replace(/[^A-Z]/g, '') + 'TEAM').slice(0, 4)}-${two(Math.floor(Math.random() * 100))}${two(Math.floor(Math.random() * 100))}`
+      const item = { code, name: clean(p_name), team: newRef(), organisation: clean(p_organisation), owner: { pin: p_pin, own: true }, managers: [], record: [] }
+      teams.push(item)
+      return about(item)
+    },
+    open_register: ({ p_code, p_manager, p_pin, p_employee }) => {
+      const { error, item, who } = signIn(p_code, p_manager, p_pin)
+      if (error) return { error }
+      note(item, who, 'open')
+      return { team: item.name, code: item.code, organisation: item.organisation, who: who.name || 'Owner', manager_id: who.id, owner: who === item.owner, change_pin: !who.own,
+        rows: rows.filter(entry => !p_employee || entry.id === p_employee.toUpperCase()) }
+    },
+    note_export: ({ p_code, p_manager, p_pin, p_entries }) => {
+      const { error, item, who } = signIn(p_code, p_manager, p_pin)
+      if (error) return { error }
+      note(item, who, 'export', { entries: p_entries })
+      return { noted: true }
+    },
+    change_pin: ({ p_code, p_manager, p_pin, p_new_pin }) => {
+      const { error, item, who } = signIn(p_code, p_manager, p_pin)
+      if (error) return { error }
+      if (p_new_pin === p_pin) return { error: 'That is the PIN you have now. Choose a different one.' }
+      if (who === item.owner && item.managers.some(manager => manager.pin === p_new_pin)) return { error: 'Choose a different PIN: a manager has this one.' }
+      who.pin = p_new_pin; who.own = true
+      note(item, who, 'change_pin')
+      return { changed: true }
+    },
+    owner: ({ p_code, p_pin, p_do, p_id, p_name, p_new_pin }) => {
+      const { error, item, who } = signIn(p_code, '', p_pin)
+      if (error) return { error }
+      const id = clean(p_id).toUpperCase(), name = clean(p_name), manager = item.managers.find(one => one.id === id)
+      if (p_do === 'add' || p_do === 'new_pin') {
+        if (!digits.test(p_new_pin)) return { error: 'The manager\'s PIN must be 6 digits.' }
+        if (p_new_pin === p_pin) return { error: 'Choose a different PIN: this one is yours.' }
+      }
+      if (p_do === 'organisation') {
+        if (name.length < 2) return { error: 'Type the organisation\'s name.' }
+        item.organisation = name; note(item, who, p_do, { about: name })
+      }
+      if (p_do === 'add') {
+        if (!/^[A-Z0-9][A-Z0-9._-]{0,19}$/.test(id) || id === 'OWNER') return { error: 'The manager ID can have letters, numbers, dots and dashes, up to 20.' }
+        if (name.length < 2) return { error: 'Type the manager\'s name.' }
+        if (manager) return { error: 'A manager already has that ID.' }
+        item.managers.push({ id, name, pin: p_new_pin }); note(item, who, p_do, { about: `${name} (${id})` })
+      }
+      if (p_do === 'new_pin') { Object.assign(manager, { pin: p_new_pin, own: false, failed: 0 }); note(item, who, p_do, { about: `${manager.name} (${id})` }) }
+      if (p_do === 'remove') { item.managers = item.managers.filter(one => one !== manager); note(item, who, p_do, { about: `${manager.name} (${id})` }) }
+      return page(item)
+    }
+  }
+  return (name, body) => calls[name]?.(body) ?? null
+}
+{
+  const card = el('div', 'practice-card'), start = el('button', 'primary', 'Try it with a practice team')
+  start.type = 'button'; start.id = 'startPractice'
+  card.append(el('strong', '', 'New: a PIN for each manager'), el('p', 'hint', 'In this preview it works in a practice team, with made-up people. Nothing is saved or sent. Your real team works as before, with its one PIN and no organisation name yet.'), start)
+  $('hubTeam').prepend(card)
+  start.addEventListener('click', () => {
+    if (demoOn) return
+    const day = new Date(); day.setHours(9, 0, 0, 0)
+    window.geoziptagDemo.begin(tourData(day))
+    practice = practiceServer()
+    card.hidden = true
+    $('changeMyPin').hidden = false
+    $('newOrganisation').value = 'Demo Temple'; $('newTeamName').value = 'Main Office'
+    $('managerId').value = $('managerPin').value = $('newTeamPin').value = $('teamStatus').textContent = ''
+    const bar = el('div', 'practice-bar'), end = el('button', '', 'End practice')
+    end.type = 'button'
+    end.addEventListener('click', () => window.geoziptagDemo.end())
+    bar.append(el('span', '', 'Practice team. Nothing is saved or sent.'), end)
+    setInterval(() => { const parent = [...document.querySelectorAll('dialog[open]')].at(-1) || document.body; if (bar.parentNode !== parent) parent.append(bar) }, 150)   // stays on top of whatever is open
+    openHub('team')
+  })
+}

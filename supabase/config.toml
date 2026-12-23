@@ -9,3 +9,8 @@ verify_jwt = false
 [functions.geoziptag-photos]
 # The app sends no Supabase JWT (it has no user accounts). The function checks the team code and manager PIN itself.
 verify_jwt = false
+
+[functions.geoziptag-property]
+# The app and the page behind a property link send no Supabase JWT. A link's own secret (and, to change or delete it,
+# the key kept on the phone that made it) is checked by the function.
+verify_jwt = false

@@ -163,6 +163,7 @@ public final class MainActivity extends Activity {
     private final Map<String, Object[]> videoParts = new ConcurrentHashMap<>();   // id -> name, file, stream
     private String pendingCameraFacing;
     private volatile boolean volumeShutter;
+    private volatile String[] shareText;   // file name and the words for its next share; see setShareText
     private String bundledWebLabel = "bundled";
 
     @Override public void onCreate(Bundle savedState) {
@@ -1031,6 +1032,12 @@ public final class MainActivity extends Activity {
             });
         }
 
+        /** Words to send along with the next share of this photo or video (its Google Maps link), as the caption in WhatsApp. */
+        @JavascriptInterface public void setShareText(String filename, String text) {
+            shareText = (valid(PHOTO_NAME, filename) || valid(VIDEO_NAME, filename)) && text != null && !text.isEmpty()
+                    && text.length() <= 500 ? new String[]{filename, text} : null;
+        }
+
         @JavascriptInterface public void exportPhoto(String action, String filename, String encoded) {
             if (!valid(PHOTO_NAME, filename)
                     || encoded == null || encoded.length() > MAX_PAYLOAD) {
@@ -1413,6 +1420,9 @@ public final class MainActivity extends Activity {
                     : path.endsWith(".webm") ? "video/webm" : path.endsWith(".csv") ? "text/csv"
                     : path.endsWith(".pdf") ? "application/pdf" : "image/jpeg");
             share.putExtra(Intent.EXTRA_STREAM, uri);
+            String[] words = shareText;   // only for the file it was set for, and only once
+            shareText = null;
+            if (words != null && words[0].equals(uri.getLastPathSegment())) share.putExtra(Intent.EXTRA_TEXT, words[1]);
             share.setClipData(ClipData.newRawUri("Photo", uri));
             share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             try { startActivity(Intent.createChooser(share, "Share photo")); }
