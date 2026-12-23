@@ -18,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [main, feature/manager-pins]
-        suites: ["sections", "hub", "ux"]
+        ref: ["check/manager-pins"]
+        suites: ["teamsections", "teamphotos"]
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ matrix.ref }}" }
