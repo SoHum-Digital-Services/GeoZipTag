@@ -18,18 +18,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suites: ["managerpins"]
+        suites: ["practice sharelink", "teamsections weekoffteam teamsend teamcheck teamphotos", "hub attendance tour settings previewrow", "groupphoto liveonly gpswait listscroll"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: npm i --no-save playwright && npx playwright install --with-deps chromium
+      - run: npm i --no-save playwright && npx playwright install --with-deps chromium webkit
       - name: Run
-        env: { SUITES: "${{ matrix.suites }}" }
+        env: { SUITES: "${{ matrix.suites }}", WEBKIT: "1" }
         run: |
           mkdir work && cp tools/browser-tests/fixtures/* work/
           (cd web && python3 -m http.server 8783 >/dev/null 2>&1 &) ; sleep 1
           cd tools/browser-tests
           for s in $SUITES; do echo "=== $s"; timeout 280 node $s.js "$GITHUB_WORKSPACE/work" 2>&1 | grep -E "PASS|FAIL|Error" | cut -c1-400; done
       - if: always()
-        run: for f in work/pins-*.png; do [ -f "$f" ] && echo "SHOT $(basename $f) $(base64 -w0 $f)"; done; true
+        run: for f in work/practice-*.png; do [ -f "$f" ] && echo "SHOT $(basename $f) $(base64 -w0 $f)"; done; true
