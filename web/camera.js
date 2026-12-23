@@ -1444,9 +1444,7 @@ function drawStamp(canvas, { snapshot, date, picked, address, map, template = pr
 
   if (codeSize) {
     const qr = qrcode(0, 'M')
-    const link = new URL('https://www.google.com/maps/search/')
-    link.search = new URLSearchParams({ api: '1', query: `${snapshot.lat.toFixed(6)},${snapshot.lon.toFixed(6)}` })
-    qr.addData(link.toString())
+    qr.addData(mapsLink(snapshot))
     qr.make()
     const modules = qr.getModuleCount()
     const step = codeSize / (modules + 8)
@@ -2783,6 +2781,7 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     mark('fonts')
     const attendance = live || phoneMode || withAttendance ? currentAttendance() : undefined
     const edges = drawStamp(canvas, { snapshot, date, picked, address, map, attendance })
+    const stamped = noGps() ? undefined : snapshot   // a Week Off stamp shows no place, so sharing must not send one either
     mark('stamp')
     let jpeg
     if (phoneShot) {
@@ -2813,7 +2812,7 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     fromPicker = picked
     lastPhoneMode = phoneMode
     const entry = {
-      jpeg, date, snapshot, address, note: stampNote, name, shareFile, saved: false,
+      jpeg, date, snapshot: stamped, address, note: stampNote, name, shareFile, saved: false,
       url: URL.createObjectURL(jpeg), originalUrl: original ? URL.createObjectURL(original) : undefined
     }
     rememberPhoto(entry)
@@ -5113,18 +5112,49 @@ function cropToShape(width, height) {
   return { x: Math.round((width - cropWidth) / 2), y: Math.round((height - cropHeight) / 2), width: cropWidth, height: cropHeight }
 }
 
+// ---- Sharing a photo or video with its place (start) ----
+// The Google Maps address of a place: used by the QR codes, the map on the live stamp, and shared photos.
+function mapsLink({ lat, lon }) {
+  const link = new URL('https://www.google.com/maps/search/')
+  link.search = new URLSearchParams({ api: '1', query: `${lat.toFixed(6)},${lon.toFixed(6)}` })
+  return link.toString()
+}
+// The words that go with a shared photo or video. Nothing when it has no place (Week Off, "Timestamp only", no GPS).
+function shareTextFor(entry) {
+  const { lat, lon } = entry.snapshot || {}
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return undefined
+  return `Location: ${mapsLink({ lat, lon })}`
+}
+// iPhone, iPad and Mac: when a photo is shared together with words, WhatsApp there can drop the photo and send only the
+// words (WebKit bug 251500), so the photo goes alone and the link is copied for pasting as the caption.
+const appleShare = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
+// How the link travels: 'app' (the Android app adds it, 1.34 and later), 'web' (the browser adds it) or 'copy'.
+function shareTextRoute(entry, text) {
+  if (hostSaves) return typeof android.setShareText === 'function' ? 'app' : 'copy'
+  if (appleShare) return 'copy'
+  try { return navigator.canShare?.({ files: [entry.shareFile], text }) ? 'web' : 'copy' } catch { return 'copy' }
+}
 async function sharePhoto(entry, automatic = false) {
   if (!entry) return
+  const text = shareTextFor(entry)
+  const route = text && shareTextRoute(entry, text)
+  // Started before sharing, while the tap still counts as permission to copy.
+  if (route === 'copy') {
+    ;(async () => navigator.clipboard.writeText(text))()
+      .then(() => message('Maps link copied. Paste it with the photo.', 8000), () => {})
+  }
   try {
+    if (route === 'app') android.setShareText(entry.name, text)
     if (hostSaves && entry.kind === 'video') await sendVideo(entry.name, entry.jpeg, 'share')
     else if (hostSaves) await exportToAndroid('share', entry.name, entry.jpeg)
-    else await navigator.share({ files: [entry.shareFile] })
+    else await navigator.share(route === 'web' ? { files: [entry.shareFile], text } : { files: [entry.shareFile] })
   } catch (error) {
     // Right after the shutter a browser may refuse to open sharing; the photo view's Share still works.
     if (automatic) message('Photo saved. Open it from the thumbnail to share.', 3500)
     else if (error.name !== 'AbortError') message('Sharing is unavailable. Use Save photo instead.')
   }
 }
+// ---- Sharing a photo or video with its place (end) ----
 
 // How fast this phone makes JPEGs: milliseconds per megapixel, the median of the last few photos (one slow moment is ignored).
 // Some phones need about a second per megapixel, which makes a 12 MP photo take 13 s. The next photos are then fitted to
@@ -5911,11 +5941,9 @@ function readPhotoBlob(blob) {
   })
 }
 
-function mapsQrDataUrl({ lat, lon }) {
+function mapsQrDataUrl(snapshot) {
   const qr = qrcode(0, 'M')
-  const link = new URL('https://www.google.com/maps/search/')
-  link.search = new URLSearchParams({ api: '1', query: `${lat.toFixed(6)},${lon.toFixed(6)}` })
-  qr.addData(link.toString())
+  qr.addData(mapsLink(snapshot))
   qr.make()
   return qr.createDataURL(4, 0)
 }
@@ -6594,9 +6622,7 @@ cardGesture($('idTap'), { tap: () => { closeLogChoice(); $('employeeButton').cli
 cardGesture($('mapTap'), { tap: () => {
   const snapshot = manualFix || currentFix()
   if (!snapshot) return
-  const link = new URL('https://www.google.com/maps/search/')
-  link.search = new URLSearchParams({ api: '1', query: `${snapshot.lat.toFixed(6)},${snapshot.lon.toFixed(6)}` })
-  window.open(link.toString(), '_blank', 'noopener')   // the app opens it in the phone's Maps / browser
+  window.open(mapsLink(snapshot), '_blank', 'noopener')   // the app opens it in the phone's Maps / browser
 } })
 cardGesture($('noteTap'), { tap: () => { $('locationTools').showModal(); setTimeout(() => $('stampNote').focus(), 50) } })
 for (const button of $('logChoice').querySelectorAll('[data-choose]')) {
