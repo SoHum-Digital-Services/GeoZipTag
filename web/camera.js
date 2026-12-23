@@ -1960,7 +1960,7 @@ const photoStore = (() => {
   return {
     put: (entry) => demoOn ? undefined : run('readwrite', store => store.put({
       name: entry.name, date: entry.date.getTime(), jpeg: entry.jpeg, kind: entry.kind || 'photo', thumbBlob: entry.thumbBlob,
-      snapshot: entry.snapshot ? { ...entry.snapshot } : undefined, address: entry.address, note: entry.note, saved: entry.saved
+      snapshot: entry.snapshot ? { ...entry.snapshot } : undefined, address: entry.address, note: entry.note, saved: entry.saved, style: entry.style
     })).catch(() => {}),
     remove: (name) => demoOn ? undefined : run('readwrite', store => store.delete(name)).catch(() => {}),
     all: () => run('readonly', store => store.getAll()).catch(() => []),
@@ -1989,7 +1989,7 @@ async function restorePhotos() {
     if (known.has(record.name)) continue
     const entry = {
       jpeg: record.jpeg, date: new Date(record.date), snapshot: record.snapshot, address: record.address, note: record.note,
-      name: record.name, kind: record.kind, saved: !!record.saved, url: URL.createObjectURL(record.jpeg),
+      name: record.name, kind: record.kind, style: record.style, saved: !!record.saved, url: URL.createObjectURL(record.jpeg),
       thumbBlob: record.thumbBlob, shareFile: new File([record.jpeg], record.name, { type: record.jpeg.type || 'image/jpeg' })
     }
     try { entry.thumb = record.thumbBlob ? URL.createObjectURL(record.thumbBlob) : await thumbnailFor(record.jpeg) } catch {}
@@ -2108,6 +2108,7 @@ function showReview() {
   }
   $('share').hidden = !canShare
   updateSharePreference()
+  $('propertyLink').hidden = demoOn || !propertyPhotos().includes(lastPhoto)
   $('share').onclick = () => sharePhoto(lastPhoto)
   $('review').hidden = false
   updateSendTeamRow(); if (!$('sendBar').hidden) showSendBar()
@@ -2813,7 +2814,7 @@ async function capture(source, picked, snapshot, { date = new Date(), imageFile 
     fromPicker = picked
     lastPhoneMode = phoneMode
     const entry = {
-      jpeg, date, snapshot, address, note: stampNote, name, shareFile, saved: false,
+      jpeg, date, snapshot, address, note: stampNote, name, shareFile, saved: false, style: attendance ? 'attendance' : preferences.template,
       url: URL.createObjectURL(jpeg), originalUrl: original ? URL.createObjectURL(original) : undefined
     }
     rememberPhoto(entry)
@@ -6651,6 +6652,221 @@ window.addEventListener('resize', layoutFrame)
 phoneLayout.addEventListener?.('change', layoutFrame)
 layoutFrame()
 stampFonts.then(renderLiveStamp)
+
+// ---- Property links: all the photos of one property open from one link ----
+// The user picks some of the last photos; smaller copies go to a private online store (never the attendance register's) and
+// open from one link, on the page web/p/. Nothing is sent before the "Put ... online" button. The link holds a secret that
+// cannot be guessed; the key that can delete it stays on this phone. Server side: supabase/functions/geoziptag-property.
+const propertyService = `${teamServer.url}/functions/v1/geoziptag-property`
+const propertyLinksKey = 'geoziptagPropertyLinks', propertyPhoneKey = 'geoziptagPropertyPhone'
+const PROPERTY_PHOTO_SIZE = 1600, PROPERTY_PHOTO_BYTES = 1500000, PROPERTY_NEAR = 100   // pixels on the long side, bytes, metres
+const propertyPreview = (() => {
+  try { if (JSON.parse(android.updateInfo()).channel === 'preview') return true } catch {}
+  return location.pathname.includes('/preview/')
+})()
+const propertyUrl = (link) => `https://app.geoziptag.com/${propertyPreview ? 'preview/' : ''}p/#${link}`
+let propertyLinks = loadJson(propertyLinksKey, [])
+propertyLinks = (Array.isArray(propertyLinks) ? propertyLinks : []).filter(item => item?.link && item.key && Date.parse(item.until) > Date.now())
+let propertyChosen = new Set(), propertySending = false
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+// Photos that show staff details (Attendance, Week Off, Group) are never offered. Photos kept by an older version have no
+// style noted, so the attendance register is asked whether the photo belongs to an entry.
+function propertyPhotos() {
+  const staff = new Set(register.map(row => row.file))
+  return photoHistory.filter(entry => entry.kind !== 'video' && !staff.has(entry.name) &&
+    (!entry.style || entry.style === 'satellite' || entry.style === 'qr'))
+}
+function savePropertyLinks() {
+  if (demoOn) return
+  try { localStorage.setItem(propertyLinksKey, JSON.stringify(propertyLinks)) } catch {}
+}
+async function propertyCall(body, headers = {}) {
+  let response
+  try {
+    response = await fetch(propertyService, {
+      method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json', ...headers },
+      body: body instanceof Blob ? body : JSON.stringify(body)
+    })
+  } catch {
+    throw Object.assign(new Error('No internet connection. Check it and try again.'), { again: true })
+  }
+  const data = await response.json().catch(() => null)
+  if (!response.ok || !data) throw Object.assign(new Error(data?.error || 'The photo service did not answer. Try again in a moment.'), { again: response.status >= 500 })
+  return data
+}
+async function propertyCopy(entry) {
+  const bitmap = await createImageBitmap(entry.jpeg)
+  const scale = Math.min(1, PROPERTY_PHOTO_SIZE / Math.max(bitmap.width, bitmap.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+  const context = canvas.getContext('2d')
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  bitmap.close?.()
+  let blob
+  for (const quality of [0.8, 0.65, 0.45]) {
+    blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+    if (blob && blob.size <= PROPERTY_PHOTO_BYTES) break
+  }
+  const { width, height } = canvas
+  canvas.width = canvas.height = 0
+  if (!blob) throw new Error('A photo could not be prepared. Close other apps and try again.')
+  return { blob, width, height }
+}
+
+function drawPropertyPhotos() {
+  const photos = propertyPhotos()
+  $('propertyGrid').replaceChildren(...photos.map((entry, index) => {
+    const tile = el('button', 'property-tile'), image = el('img')
+    tile.type = 'button'
+    tile.setAttribute('aria-pressed', String(propertyChosen.has(entry)))
+    tile.setAttribute('aria-label', `Photo ${index + 1}, ${entry.date.toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`)
+    image.src = entry.thumb || entry.url
+    image.alt = ''
+    tile.append(image)
+    tile.addEventListener('click', () => {
+      if (propertySending) return
+      if (!propertyChosen.delete(entry)) propertyChosen.add(entry)
+      tile.setAttribute('aria-pressed', String(propertyChosen.has(entry)))
+      updatePropertyForm()
+    })
+    return tile
+  }))
+  $('propertyNone').hidden = photos.length > 0
+  updatePropertyForm()
+}
+function updatePropertyForm() {
+  const chosen = [...propertyChosen], located = chosen.filter(entry => entry.snapshot)
+  const spread = located.length ? Math.max(...located.map(entry => metresBetween(entry.snapshot, located[0].snapshot))) : 0
+  $('propertySend').disabled = propertySending || !chosen.length
+  if (!propertySending) $('propertySend').textContent = chosen.length ? `Put ${plural(chosen.length, 'photo')} online and make the link` : 'Choose the photos'
+  $('propertySpread').hidden = spread <= PROPERTY_NEAR
+  $('propertySpread').textContent = `Some of these photos were taken ${spread >= 1000 ? `${(spread / 1000).toFixed(1)} km` : `${Math.round(spread)} m`} apart. Check that they are all of the same property.`
+}
+
+function openPropertySheet(entry) {
+  propertyLinks = propertyLinks.filter(item => Date.parse(item.until) > Date.now())
+  if (!propertySending) {
+    // The photo being viewed, and the others the app knows were taken at the same place.
+    const photos = propertyPhotos(), start = photos.includes(entry) ? entry : undefined
+    propertyChosen = new Set(photos.filter(other => other === start ||
+      (start?.snapshot && other.snapshot && other.style && metresBetween(other.snapshot, start.snapshot) <= PROPERTY_NEAR)))
+    $('propertyTitle').value = ''
+    $('propertyStatus').textContent = ''
+    showPropertyForm(!!start || !propertyLinks.length)
+  }
+  drawPropertyLinks()
+  document.querySelector('dialog[open]')?.close()
+  $('propertySheet').showModal()
+}
+function showPropertyForm(show) {
+  $('propertyForm').hidden = !show
+  $('propertyNew').hidden = show
+  if (show) drawPropertyPhotos()
+}
+
+async function makePropertyLink() {
+  const chosen = propertyPhotos().filter(entry => propertyChosen.has(entry))
+  if (propertySending || demoOn || !chosen.length) return
+  const say = (text) => { $('propertyStatus').textContent = text }
+  let made
+  const auth = () => ({ 'x-link': made.link, 'x-key': made.key })
+  propertySending = true
+  $('propertyTitle').disabled = $('propertySend').disabled = true
+  $('propertySend').textContent = 'Making the link…'
+  try {
+    let phone = storageGet(propertyPhoneKey)
+    if (!phone) storageSet(propertyPhoneKey, phone = newUuid())   // a random number, only so one phone cannot make endless links
+    const at = chosen.find(entry => entry.snapshot), title = $('propertyTitle').value.trim()
+    made = await propertyCall({
+      action: 'create', phone, title,
+      place: at ? fullAddress(at.address) || placeHeading(at.snapshot, at.address) : '', lat: at?.snapshot.lat, lon: at?.snapshot.lon
+    })
+    for (const [index, entry] of chosen.entries()) {
+      say(`Sending photo ${index + 1} of ${chosen.length}…`)
+      const { blob, width, height } = await propertyCopy(entry)
+      const headers = { ...auth(), 'Content-Type': 'image/jpeg', 'x-photo': [index, width, height, entry.date.getTime()].join() }
+      for (let attempt = 1; ; attempt++) {
+        try { await propertyCall(blob, headers); break } catch (error) {
+          if (!error.again || attempt === 3) throw error
+          await new Promise(resolve => setTimeout(resolve, 1500 * attempt))
+        }
+      }
+    }
+    const { expires_at: until } = await propertyCall({ action: 'publish', link: made.link, key: made.key, photos: chosen.length })
+    propertyLinks.unshift({ link: made.link, key: made.key, title, photos: chosen.length, until })
+    savePropertyLinks()
+    propertySending = false
+    showPropertyForm(false)
+    drawPropertyLinks()
+    $('propertyDone').textContent = 'Your link is ready. Send it to anyone who should see this property.'
+    $('propertySheet').scrollTop = 0
+    if (!$('propertySheet').open) message('Your property link is ready: Settings, Property links.', 6000)
+  } catch (error) {
+    // Nothing opens half finished: what was sent is removed (or, with no connection, cleared by the server within a day or so).
+    if (made) propertyCall({ action: 'delete', link: made.link, key: made.key }).catch(() => {})
+    say(`${error.message} No link was made.`)
+    if (!$('propertySheet').open) message('The property link could not be made. Open Property links in Settings to try again.', 6000)
+  } finally {
+    propertySending = false
+    $('propertyTitle').disabled = false
+    updatePropertyForm()
+  }
+}
+
+async function copyPropertyLink(url, button) {
+  let copied = false
+  try { await navigator.clipboard.writeText(url); copied = true } catch {}
+  button.textContent = copied ? 'Copied' : 'Press and hold the link to copy'
+  setTimeout(() => { button.textContent = 'Copy' }, 2500)
+}
+function drawPropertyLinks() {
+  $('propertyDone').textContent = ''
+  $('propertyListHead').hidden = !propertyLinks.length
+  $('propertySummary').textContent = propertyLinks.length ? plural(propertyLinks.length, 'link') : "One link for all of a property's photos"
+  $('propertyList').replaceChildren(...propertyLinks.map(item => {
+    const url = propertyUrl(item.link), text = `${item.title || 'Property photos'}\n${url}`
+    const card = el('div', 'property-card'), actions = el('div', 'property-actions'), open = el('a', 'property-url', url)
+    open.href = url
+    const whatsapp = el('a', 'primary', 'WhatsApp')
+    whatsapp.href = `https://wa.me/?text=${encodeURIComponent(text)}`
+    for (const anchor of [open, whatsapp]) { anchor.target = '_blank'; anchor.rel = 'noopener' }
+    const button = (label, action, className = '') => {
+      const node = el('button', className, label)
+      node.type = 'button'
+      node.addEventListener('click', () => action(node))
+      return node
+    }
+    actions.append(whatsapp, button('Copy', node => copyPropertyLink(url, node)))
+    if (navigator.share) actions.append(button('Share', () => navigator.share({ title: item.title || 'Property photos', text: item.title || 'Property photos', url }).catch(() => {})))
+    actions.append(button('Delete', node => deletePropertyLink(item, node), 'property-delete'))
+    card.append(el('strong', '', item.title || 'Property photos'),
+      el('small', '', `${plural(item.photos, 'photo')} · works until ${new Date(item.until).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}`), open, actions)
+    return card
+  }))
+}
+async function deletePropertyLink(item, button) {
+  if (!confirm(`Delete this link${item.title ? ` (${item.title})` : ''}? It stops working for everyone, and its photos are removed from the internet. Your own photos stay on this phone.`)) return
+  button.disabled = true
+  try {
+    await propertyCall({ action: 'delete', link: item.link, key: item.key })
+    propertyLinks = propertyLinks.filter(other => other !== item)
+    savePropertyLinks()
+    drawPropertyLinks()
+    $('propertyDone').textContent = 'The link is deleted.'
+    if (!propertyLinks.length) showPropertyForm(true)
+  } catch (error) {
+    button.disabled = false
+    $('propertyDone').textContent = `${error.message} The link still works.`
+  }
+}
+$('propertyLink').addEventListener('click', () => openPropertySheet(lastPhoto))
+$('propertyRow').addEventListener('click', () => openPropertySheet())
+$('propertyNew').addEventListener('click', () => { propertyChosen = new Set(); $('propertyDone').textContent = ''; showPropertyForm(true) })
+$('propertyForm').addEventListener('submit', event => { event.preventDefault(); makePropertyLink() })
+drawPropertyLinks()
 
 // ---- App updates (Android and iOS apps): the app downloads signed web updates in the background ----
 if (typeof android !== 'undefined' && android && typeof android.updateInfo === 'function') {

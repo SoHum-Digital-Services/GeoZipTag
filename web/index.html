@@ -75,6 +75,7 @@
   <symbol id="i-person" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9.5" cy="10.5" r="2.3"/><path d="M5.8 16.5c.6-1.8 2-2.7 3.7-2.7s3.1.9 3.7 2.7M14.5 9.5h3.5M14.5 12.5h3.5"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.8" cy="6.5" r="1"/><circle cx="4.8" cy="12" r="1"/><circle cx="4.8" cy="17.5" r="1"/></symbol>
   <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.7 4.7 0 0 0 7 18.5Z"/><path d="M12 15.5v-5M9.8 12.5 12 10.3l2.2 2.2"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3.1-3.1a4 4 0 0 0-5.7-5.7L11.6 6.7"/><path d="M14 10a4 4 0 0 0-5.7 0l-3.1 3.1a4 4 0 0 0 5.7 5.7l1.5-1.5"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/></symbol>
 </svg>
 
@@ -212,6 +213,7 @@
     <button id="share" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-share"/></svg>Share</button>
     <button id="deletePhoto" class="delete-photo" type="button" aria-label="Delete photo" hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button>
     <a id="saveOriginal" class="secondary" download hidden>Also save the original, without stamp</a>
+    <button id="propertyLink" class="property-link" type="button" hidden><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>One link for a property's photos</button>
     <label id="sendTeamRow" class="send-team-row" hidden><input id="sendTeamCheck" type="checkbox"><span id="sendTeamText"></span></label>
   </div>
   <button id="updateReady" class="update-pill" type="button" hidden>Update ready · tap to restart</button>
@@ -292,6 +294,16 @@
       <button class="setting-row setting-link" type="button" data-open="teamSheet">
         <svg class="icon row-icon" aria-hidden="true"><use href="#i-cloud"/></svg>
         <span class="row-text"><strong>Shared register</strong><small id="teamSummary">Send attendance to your team online</small></span>
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+      </button>
+    </div>
+  </section>
+  <section class="settings-group" aria-labelledby="settingsProperty">
+    <h3 id="settingsProperty">Property photos</h3>
+    <div class="settings-list">
+      <button id="propertyRow" class="setting-row setting-link" type="button">
+        <svg class="icon row-icon" aria-hidden="true"><use href="#i-link"/></svg>
+        <span class="row-text"><strong>Property links</strong><small id="propertySummary">One link for all of a property's photos</small></span>
         <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
       </button>
     </div>
@@ -682,13 +694,15 @@
 <dialog id="privacySheet" class="info-sheet" aria-labelledby="privacyTitle" autofocus>
   <div class="sheet-head"><h2 id="privacyTitle">Privacy policy</h2><form method="dialog"><button class="sheet-done">Done</button></form></div>
   <div class="info-text">
-    <p>GeoZiptag by SoHum Digital Services has no accounts and does not track you. Your photos stay on your phone.</p>
+    <p>GeoZiptag by SoHum Digital Services has no accounts and does not track you. Your photos stay on your phone unless you share them, join a team register or make a property link.</p>
     <h3>Camera, microphone and photos</h3>
     <p>The camera is used only to take your photos and videos, and the microphone only for the sound of videos you record. They are saved on your phone, in the app's own album or folder (named GeoZipTag), and are shared only when you choose to share them.</p>
     <h3>Location</h3>
     <p>Your location is used, only while the app is open, to write the place, address and coordinates on your photos. To find the address and satellite map, the coordinates are sent to these services: Photon (komoot), Nominatim (OpenStreetMap), Esri satellite imagery, and your phone's own address lookup (Apple or Google). They receive only the coordinates, never your photos.</p>
     <h3>Attendance</h3>
     <p>Employee IDs and the attendance register stay on your phone. Only if you join a team, each entry (ID, name, log in or out, time, place and a small copy of the photo) is also sent to that team's shared register, which only the manager PIN can open. Leave the team to stop.</p>
+    <h3>Property links</h3>
+    <p>Only if you make a property link, smaller copies of the photos you choose, the name you type, and the address and coordinates of the property are stored online. Anyone who has the link can see them. The link works for 90 days, and you can delete it in Settings, Property links; its photos are then removed. Photos with staff details are never offered for a link.</p>
     <h3>Ads</h3>
     <p>The Android and iPhone apps show a small banner ad from Google AdMob in the photo view, never on the camera screen. Google may use your phone's advertising ID to show it. Your photos, location and attendance are never shared with the ad network.</p>
     <h3>Pro codes</h3>
@@ -733,6 +747,25 @@
     <p id="reportStatus" role="status" class="hint"></p>
     <div class="sheet-actions stacked"><button id="printReport" type="submit" class="primary">Print or save as PDF</button><button id="saveReportPdf" type="submit" class="secondary" hidden>Save as PDF</button></div>
   </form>
+</dialog>
+<dialog id="propertySheet" aria-labelledby="propertyHeading" autofocus>
+  <div class="sheet-head"><h2 id="propertyHeading">Property links</h2><form method="dialog"><button class="sheet-done">Done</button></form></div>
+  <p id="propertyDone" class="property-done" role="status"></p>
+  <form id="propertyForm">
+    <p class="hint">Choose the photos of one property. They all open from one link.</p>
+    <div id="propertyGrid" class="property-grid" role="group" aria-label="Photos of the property"></div>
+    <p id="propertyNone" class="hint" hidden>No photos to choose from yet. Take the property's photos in the Satellite or QR Location style first. Photos with staff details are never offered here.</p>
+    <p id="propertySpread" class="property-warning" role="status" hidden></p>
+    <label for="propertyTitle">Name <small>Optional</small></label>
+    <input id="propertyTitle" type="text" maxlength="90" placeholder="e.g. 2 BHK house for rent">
+    <p class="hint">These photos go online. Anyone who has the link can see them, with the address and the place on the map. The link works for 90 days, and you can delete it here at any time.</p>
+    <p id="propertyStatus" class="hint" role="status"></p>
+    <div class="sheet-actions stacked"><button id="propertySend" class="primary" type="submit" disabled>Choose the photos</button></div>
+    <p class="hint">The app keeps your last 12 photos, so make the link soon after taking them.</p>
+  </form>
+  <h3 id="propertyListHead" class="sheet-subtitle" hidden>Your links</h3>
+  <div id="propertyList"></div>
+  <div class="sheet-actions stacked"><button id="propertyNew" type="button" hidden>Make a new link</button></div>
 </dialog>
 <dialog id="deleteConfirm" aria-labelledby="deleteTitle" autofocus>
   <div class="sheet-head"><h2 id="deleteTitle">Delete this photo?</h2></div>

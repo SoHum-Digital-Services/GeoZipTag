@@ -155,16 +155,19 @@ GeoZiptag is made by SoHum Digital Services.
 **Do you provide a way for users to request that their data is deleted?** Yes (privacy policy, "Deleting your data")
 
 Data types to declare as **Collected** (not shared). For each one: *Processed ephemerally: No*,
-*Collection is optional* (users choose to join a team), *Purpose: App functionality*.
-Only the shared team register sends these to our server; everything else stays on the phone and is not
+*Collection is optional* (users choose to join a team or to make a property link), *Purpose: App functionality*.
+Only the shared team register and property links send these to our server; everything else stays on the phone and is not
 "collected" in Google's sense.
 
 | Category | Data type | Why |
 |---|---|---|
-| Location | Precise location | Coordinates of attendance entries in the team register |
+| Location | Precise location | Coordinates of attendance entries in the team register; the place of a property link |
 | Personal info | Name | Employee name in the team register |
 | Personal info | User IDs | Employee ID in the team register |
-| Photos and videos | Photos | Small proof photo in the team register |
+| Photos and videos | Photos | Small proof photo in the team register; the photos chosen for a property link |
+
+Property links (not live yet, see STATUS.md): before they go live, check these answers in Play Console, and redo the content
+rating questions, since people can now show photos to others through a page we host.
 
 **Ads (Google AdMob):** also declare, as **Collected and Shared**, purpose *Advertising or marketing*,
 *not optional*:

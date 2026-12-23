@@ -955,7 +955,7 @@ dialog label.file-drop:hover { border-color: var(--text-3); background: var(--su
   .camera .mode-track button[aria-pressed=true] { background: var(--surface-3); }
   /* After a photo: one compact centred row (Camera, Save, Share, Delete), not three bars across the window. */
   .camera .review { width: min(100%, 46rem); justify-self: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem; padding: .9rem 0 1.5rem; }
-  .camera .review > #adSlot, .camera .review > #saveOriginal, .camera .review > #sendTeamRow { flex: 1 1 100%; text-align: center; justify-content: center; }
+  .camera .review > #adSlot, .camera .review > #saveOriginal, .camera .review > #propertyLink, .camera .review > #sendTeamRow { flex: 1 1 100%; text-align: center; justify-content: center; }
   .camera .review > #retake { flex: 0 0 auto; width: auto; padding-inline: 1.1rem; }
   .camera .review > #save { flex: 1 1 14rem; width: auto; }
   .camera .review > #share { flex: 1 1 9rem; width: auto; }
@@ -1559,3 +1559,23 @@ dialog .sec-chip.editing input:focus { outline: none; }
 .tour-button { min-height: 40px; padding: 0 1rem; border-radius: 999px; background: var(--surface-3); color: var(--text); font-weight: 700; }
 .tour-button.quiet { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-2); }
 @media (prefers-reduced-motion: reduce) { .tour-finger { transition: opacity .2s; } }
+
+/* ---- Property links: one link for all the photos of a property ---- */
+.review > .property-link { grid-column: 1 / -1; min-height: 46px; background: var(--surface-2); font-size: .9rem; }
+.property-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .5rem; margin: .8rem 0; }
+.property-tile { position: relative; display: block; aspect-ratio: 1; min-height: 0; padding: 0; overflow: hidden; border-radius: 14px; }
+.property-tile img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: .55; }
+.property-tile::after { content: ''; position: absolute; top: 7px; right: 7px; width: 24px; height: 24px; border-radius: 50%; background: #0008; box-shadow: inset 0 0 0 2px #fff; }
+.property-tile[aria-pressed=true] { box-shadow: 0 0 0 3px #ffd60a; }
+.property-tile[aria-pressed=true] img { opacity: 1; }
+.property-tile[aria-pressed=true]::after { background: #ffd60a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23151515' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4L18 8'/%3E%3C/svg%3E") center / 18px no-repeat; box-shadow: none; }
+.property-warning { margin: .6rem 0; padding: .7rem .9rem; border-radius: 14px; background: rgba(240, 161, 94, .16); color: #ffc48a; font-size: .88rem; }
+.property-done:empty { display: none; }
+.property-done { margin: .2rem 0 1rem; padding: .8rem 1rem; border-radius: 14px; background: rgba(95, 211, 145, .16); color: #8ff0b8; font-weight: 600; }
+.property-card { margin-bottom: .7rem; padding: 1rem; border-radius: 20px; background: #15171b; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); }
+.property-card strong, .property-card small { display: block; overflow-wrap: anywhere; }
+.property-card small { margin-top: .1rem; color: var(--text-2); font-size: .82rem; }
+.property-url { display: block; margin: .6rem 0 .8rem; color: var(--teal-bright); font-size: .82rem; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.property-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.property-actions > * { flex: 1 1 auto; min-height: 44px; padding-inline: .9rem; font-size: .88rem; }
+.property-actions .property-delete { color: #ff7b72; }
