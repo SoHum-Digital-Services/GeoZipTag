@@ -5134,14 +5134,26 @@ function shareTextRoute(entry, text) {
   if (appleShare) return 'copy'
   try { return navigator.canShare?.({ files: [entry.shareFile], text }) ? 'web' : 'copy' } catch { return 'copy' }
 }
+async function copyWords(text) {
+  try { await navigator.clipboard.writeText(text); return } catch {}
+  // Some Android web views refuse the call above; the older way still works there.
+  const field = document.createElement('textarea')
+  field.value = text
+  field.readOnly = true   // no keyboard
+  field.style.cssText = 'position:fixed;top:0;opacity:0'
+  document.body.append(field)
+  field.select()
+  const copied = document.execCommand('copy')
+  field.remove()
+  if (!copied) throw new Error('not copied')
+}
 async function sharePhoto(entry, automatic = false) {
   if (!entry) return
   const text = shareTextFor(entry)
   const route = text && shareTextRoute(entry, text)
   // Started before sharing, while the tap still counts as permission to copy.
   if (route === 'copy') {
-    ;(async () => navigator.clipboard.writeText(text))()
-      .then(() => message('Maps link copied. Paste it with the photo.', 8000), () => {})
+    copyWords(text).then(() => message('Maps link copied. Paste it with the photo.', 8000), () => {})
   }
   try {
     if (route === 'app') android.setShareText(entry.name, text)
