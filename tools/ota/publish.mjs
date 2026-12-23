@@ -31,6 +31,15 @@ fs.cpSync(siteDir, out, { recursive: true })
 fs.writeFileSync(path.join(out, '.nojekyll'), '')
 console.log(`Web app: ${list(siteDir).length} files from ${siteDir}`)
 
+// app.geoziptag.com lets browsers keep .js and .css files for hours, but not the page. So the page asks for this version of
+// them by name: otherwise a browser that was here before shows the new page with the old script. The phone apps' update
+// (ota/, below) is not touched: it always arrives whole.
+const page = path.join(out, 'index.html')
+if (fs.existsSync(page)) {
+  const mark = (file) => crypto.createHash('sha256').update(fs.readFileSync(path.join(out, file))).digest('hex').slice(0, 10)
+  fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(/(src|href)="(camera\.js|style\.css)"/g, (_, name, file) => `${name}="${file}?v=${mark(file)}"`))
+}
+
 let privateKey = process.env.OTA_PRIVATE_KEY
 if (!privateKey) {
   console.log('OTA_PRIVATE_KEY is not set: the web app is published, but no app update.')
